@@ -14,10 +14,16 @@ button,select,input{font:inherit;width:100%;box-sizing:border-box;min-height:52p
 button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 .box{background:#1e2f3f;border-radius:12px;padding:10px 14px;margin:8px 0}
 .dim{color:#a9b8c6}
+#chrono{position:sticky;top:0;background:#14202b;border-bottom:2px solid #5c7185;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;text-align:center}
+#temps{font-size:64px;font-weight:700;color:#f5c518;font-variant-numeric:tabular-nums}
+.ligne{display:flex;gap:8px}
 h2{font-size:18px;margin:18px 0 4px;color:#a9b8c6}
 </style>
 </head>
 <body>
+<div id="chrono" hidden><div id="temps"></div><div class="dim" id="info"></div>
+<div class="ligne"><button id="moins">−15 s</button><button id="plus">+15 s</button></div>
+<button class="go" id="reprise">Commencer la série</button></div>
 <main id="app"></main>
 <script>
 // 1. La liste des exercices : [nom, groupe, type]
@@ -55,7 +61,7 @@ const jour = t => new Date(t).toLocaleDateString("fr-FR",{weekday:"long",day:"nu
 function texte(s, type){
   if(type === "t") return s.val + " min";
   let kg = s.kg ? (s.assist ? " (assistance " : " à ") + s.kg + " kg" + (s.assist ? ")" : "") : "";
-  return s.val + " rép." + kg;
+  return s.val + " rép." + kg + (s.repos ? ", repos " + mmss(s.repos) : "");
 }
 function ecran(html){ app.innerHTML = html; window.scrollTo(0,0); }
 function bouton(id, action){ document.getElementById(id).onclick = action; }
@@ -63,7 +69,53 @@ function resume(items){
   return items.map(i => `<div class="box"><b>${esc(i.key)}</b><div class="dim">${i.sets.map(s => esc(texte(s,i.type))).join("<br>")}</div></div>`).join("");
 }
 
-// 4. Les écrans
+// 4. Le chrono de repos, le son et l'écran allumé
+function mmss(t){ return Math.floor(t/60) + ":" + String(t%60).padStart(2,"0"); }
+let audio, verrou;
+function preparer(){
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch(e) {}
+  allumer();
+}
+async function allumer(){
+  if(!data.cur || (verrou && !verrou.released)) return;
+  try { verrou = await navigator.wakeLock.request("screen"); } catch(e) {}
+}
+document.addEventListener("visibilitychange", () => { if(!document.hidden) allumer(); });
+function bip(){
+  if(data.muet || !audio) return;
+  [0,.3,.6].forEach(d => {
+    const o = audio.createOscillator(); o.connect(audio.destination); o.frequency.value = 880;
+    o.start(audio.currentTime + d); o.stop(audio.currentTime + d + .2);
+  });
+}
+let sonne = false;
+function tic(){
+  const rp = data.cur && data.cur.repos;
+  document.getElementById("chrono").hidden = !rp;
+  if(!rp) return;
+  const passe = Math.floor((Date.now() - rp.start) / 1000), reste = rp.prevu - passe;
+  document.getElementById("temps").textContent = reste >= 0 ? mmss(reste) : "+" + mmss(-reste);
+  document.getElementById("info").textContent = (reste > 0 ? "de repos restant sur " : "Repos terminé, prévu : ") + mmss(rp.prevu);
+  if(reste <= 0 && !sonne){ sonne = true; bip(); }
+  if(reste > 0) sonne = false;
+}
+// Note le repos réellement pris sur la série qui vient d'être faite
+function finRepos(){
+  const rp = data.cur && data.cur.repos;
+  if(!rp) return;
+  data.cur.items.forEach(i => i.sets.forEach(x => { if(x.id === rp.id) x.repos = Math.round((Date.now() - rp.start) / 1000); }));
+  data.cur.repos = null; save(); tic();
+}
+function regler(d){
+  const rp = data.cur.repos;
+  rp.prevu = Math.max(15, rp.prevu + d); data.duree = data.duree || {}; data.duree[rp.nom] = rp.prevu; save(); tic();
+}
+document.getElementById("moins").onclick = () => regler(-15);
+document.getElementById("plus").onclick = () => regler(15);
+document.getElementById("reprise").onclick = () => { preparer(); finRepos(); };
+setInterval(tic, 250);
+
+// 5. Les écrans
 function accueil(){
   ecran(`<h1>Mon carnet de muscu</h1>
   <button class="go" id="new">${data.cur ? "Reprendre la séance" : "Créer une séance"}</button>
@@ -96,7 +148,7 @@ function liste(){
   });
   bouton("ret", accueil);
   bouton("fin", () => {
-    const s = data.cur; data.cur = null;
+    data.cur.repos = null; const s = data.cur; data.cur = null; tic(); if(verrou) verrou.release();
     if(s.items.length){ s.end = Date.now(); data.sessions.push(s); }
     save(); recap(s);
   });
@@ -114,21 +166,43 @@ function exercice([nom, , type]){
   ${opts.map((o,n) => `<select data-o="${n}" aria-label="Option ${n+1}">${o.map(v => `<option ${v === choix[n] ? "selected" : ""}>${v}</option>`).join("")}</select>`).join("")}
   <div class="box"><b>Dernière fois</b><div class="dim">${avant ? avant.sets.map(s => esc(texte(s,type))).join("<br>") : "Première fois pour cette variante."}</div></div>
   ${type !== "t" ? `<label>${assist ? "Assistance (kg)" : "Charge (kg), facultative au poids du corps"}<input id="kg" inputmode="decimal" value="${esc(modele.kg || "")}"></label>` : ""}
-  <label>${type === "t" ? "Durée (minutes)" : "Répétitions"}<input id="val" inputmode="decimal" value="${esc(modele.val)}"></label>
+  <label>${type === "t" ? "Durée (minutes)" : "Répétitions"}<input id="val" inputmode="decimal" placeholder="Série ${item ? item.sets.length + 1 : 1}"></label>
+  ${type === "t" ? '<button id="go">Démarrer le chrono de l’exercice</button>' : ""}
   <button class="go" id="ok">Série terminée</button>
+  <button id="son">Son de fin de repos : ${data.muet ? "coupé" : "activé"}</button>
   ${item ? item.sets.map((s,n) => `<button data-s="${n}">Série ${n+1} : ${esc(texte(s,type))} ✕</button>`).join("") : ""}
   <button id="ret">Enregistrer et revenir au menu</button>`);
   app.querySelectorAll("[data-o]").forEach(sel => sel.onchange = () => {
     choix[sel.dataset.o] = sel.value; data.choix[nom] = choix.slice(); save(); exercice([nom, "", type]);
   });
+  bouton("son", () => { data.muet = !data.muet; save(); exercice([nom, "", type]); });
+  if(type === "t"){
+    let debut = 0, t;
+    bouton("go", () => {
+      preparer(); finRepos();
+      const b = document.getElementById("go"), champ = document.getElementById("val");
+      if(debut){ clearInterval(t); debut = 0; b.textContent = "Recommencer le chrono"; return; }
+      debut = Date.now();
+      const maj = () => {
+        if(!b.isConnected){ clearInterval(t); return; }
+        const sec = Math.floor((Date.now() - debut) / 1000);
+        b.textContent = "Arrêter : " + mmss(sec);
+        champ.value = Math.round(sec / 6) / 10;
+      };
+      t = setInterval(maj, 250); maj();
+    });
+  }
   bouton("ok", () => {
     const val = nb(document.getElementById("val").value);
     if(val <= 0) return;
     const champ = document.getElementById("kg");
     let it = item;
     if(!it){ it = {name:nom, key, type, sets:[]}; data.cur.items.push(it); }
-    it.sets.push({val, kg: champ ? nb(champ.value) : 0, assist});
-    save(); exercice([nom, "", type]);
+    preparer();
+    const id = Date.now();
+    it.sets.push({id, val, kg: champ ? nb(champ.value) : 0, assist});
+    data.cur.repos = {id, nom, start:id, prevu:(data.duree || {})[nom] || 90};
+    save(); exercice([nom, "", type]); tic();
   });
   app.querySelectorAll("[data-s]").forEach(b => b.onclick = () => {
     if(!confirm("Supprimer cette série ?")) return;
