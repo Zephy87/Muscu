@@ -17,13 +17,16 @@ button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 #chrono{position:sticky;top:0;background:#14202b;border-bottom:2px solid #5c7185;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;text-align:center}
 #temps{font-size:64px;font-weight:700;color:#f5c518;font-variant-numeric:tabular-nums}
 .ligne{display:flex;gap:8px}
+#roue{position:relative;display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
+#roue button{flex:0 0 20%;min-height:72px;font-size:28px;scroll-snap-align:center;touch-action:manipulation}
+#roue button.repere{border-color:#f5c518;border-width:4px}
 h2{font-size:18px;margin:18px 0 4px;color:#a9b8c6}
 </style>
 </head>
 <body>
 <div id="chrono" hidden><div id="temps"></div><div class="dim" id="info"></div>
 <div class="ligne"><button id="moins">−15 s</button><button id="plus">+15 s</button></div>
-<button class="go" id="reprise">Commencer la série</button></div>
+</div>
 <main id="app"></main>
 <script>
 // 1. La liste des exercices : [nom, groupe, type]
@@ -91,38 +94,61 @@ function bip(){
 let sonne = false;
 function tic(){
   const rp = data.cur && data.cur.repos;
-  document.getElementById("chrono").hidden = !rp;
-  if(!rp) return;
+  const fini = !rp || Date.now() - rp.start > (rp.prevu + 10) * 1000;
+  if(rp && Date.now() - rp.start >= rp.prevu * 1000 && !sonne){ sonne = true; bip(); }
+  document.getElementById("chrono").hidden = fini;
+  if(fini) return;
   const passe = Math.floor((Date.now() - rp.start) / 1000), reste = rp.prevu - passe;
-  document.getElementById("temps").textContent = reste >= 0 ? mmss(reste) : "+" + mmss(-reste);
-  document.getElementById("info").textContent = (reste > 0 ? "de repos restant sur " : "Repos terminé, prévu : ") + mmss(rp.prevu);
-  if(reste <= 0 && !sonne){ sonne = true; bip(); }
+  document.getElementById("temps").textContent = mmss(Math.max(0, reste));
+  document.getElementById("info").textContent = reste > 0 ? (rp.entre ? "de repos avant l’exercice suivant" : "de repos avant la série suivante") : "C’est reparti !";
   if(reste > 0) sonne = false;
-}
-// Note le repos réellement pris sur la série qui vient d'être faite
-function finRepos(){
-  const rp = data.cur && data.cur.repos;
-  if(!rp) return;
-  data.cur.items.forEach(i => i.sets.forEach(x => { if(x.id === rp.id) x.repos = Math.round((Date.now() - rp.start) / 1000); }));
-  data.cur.repos = null; save(); tic();
 }
 function regler(d){
   const rp = data.cur.repos;
-  rp.prevu = Math.max(15, rp.prevu + d); data.duree = data.duree || {}; data.duree[rp.nom] = rp.prevu; save(); tic();
+  rp.prevu = Math.max(15, rp.prevu + d); if(rp.entre){ data.pause = data.cur.pause = rp.prevu; }
+  else {
+    data.duree = data.duree || {}; data.duree[rp.nom] = rp.prevu;
+    data.cur.items.forEach(i => i.sets.forEach(x => { if(x.id === rp.id) x.repos = rp.prevu; }));
+  }
+  save(); tic();
 }
 document.getElementById("moins").onclick = () => regler(-15);
 document.getElementById("plus").onclick = () => regler(15);
-document.getElementById("reprise").onclick = () => { preparer(); finRepos(); };
 setInterval(tic, 250);
 
 // 5. Les écrans
 function accueil(){
   ecran(`<h1>Mon carnet de muscu</h1>
   <button class="go" id="new">${data.cur ? "Reprendre la séance" : "Créer une séance"}</button>
+  ${data.cur ? '<button id="autre">Créer une nouvelle séance</button><button id="jeter">Supprimer la séance en cours</button>' : ""}
   <h2>Historique</h2>
-  ${data.sessions.slice().reverse().map(s => `<details class="box"><summary>${jour(s.start)}</summary>${resume(s.items)}</details>`).join("") || '<p class="dim">Aucune séance pour l’instant.</p>'}
+  ${data.sessions.map((x,n) => `<details class="box"><summary>${jour(x.start)}</summary>
+    ${x.items.map((i,k) => resume([i]) + `<button data-ex="${n}-${k}">Supprimer ${esc(i.key)}</button>`).join("")}
+    <button data-seance="${n}">Supprimer toute la séance</button></details>`).reverse().join("") || '<p class="dim">Aucune séance pour l’instant.</p>'}
   <button id="exp">Exporter ma sauvegarde</button>`);
   bouton("new", () => { if(!data.cur){ data.cur = {start:Date.now(), items:[]}; save(); } liste(); });
+  if(data.cur){
+    bouton("autre", () => {
+      if(!confirm("La séance en cours sera rangée dans l’historique. Continuer ?")) return;
+      if(data.cur.items.length) data.sessions.push(data.cur);
+      data.cur = {start:Date.now(), items:[]}; save(); tic(); liste();
+    });
+    bouton("jeter", () => {
+      if(!confirm("Supprimer définitivement la séance en cours ?")) return;
+      data.cur = null; save(); tic(); accueil();
+    });
+  }
+  app.querySelectorAll("[data-seance]").forEach(b => b.onclick = () => {
+    if(!confirm("Supprimer définitivement cette séance ?")) return;
+    data.sessions.splice(Number(b.dataset.seance), 1); save(); accueil();
+  });
+  app.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => {
+    if(!confirm("Supprimer cet exercice de la séance ?")) return;
+    const [n,k] = b.dataset.ex.split("-").map(Number);
+    data.sessions[n].items.splice(k, 1);
+    if(!data.sessions[n].items.length) data.sessions.splice(n, 1);
+    save(); accueil();
+  });
   bouton("exp", () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:"application/json"}));
@@ -132,15 +158,26 @@ function accueil(){
 
 function liste(){
   const groupes = [...new Set(all().map(e => e[1]))];
+  const pause = data.cur.pause || data.pause || 120;
   ecran(`<h1>Choisir un exercice</h1>
+  <label>Repos entre deux exercices, pour cette séance (min:s)<select id="pause">${[...new Set([...Array(20)].map((_,n) => (n+1)*15).concat(pause))].sort((a,b) => a-b).map(x => `<option value="${x}" ${x === pause ? "selected" : ""}>${mmss(x)}</option>`).join("")}</select></label>
   ${groupes.map(g => `<h2>${esc(g)}</h2>` + all().map((e,i) => e[1] === g ? `<button data-i="${i}">${esc(e[0])}${data.cur.items.some(x => x.name === e[0]) ? " ✓" : ""}</button>` : "").join("")).join("")}
+  ${data.cur.items.length ? "<h2>Dans cette séance</h2>" + data.cur.items.map((i,k) => `<button data-suppr="${k}">${esc(i.key)} (${i.sets.length} série(s)) ✕</button>`).join("") : ""}
   <h2>Nouvel exercice</h2>
   <input id="nom" placeholder="Nom de l’exercice">
   <select id="type"><option value="w">Avec charge</option><option value="b">Poids du corps</option><option value="t">Durée</option></select>
   <button id="add">Ajouter</button>
   <button class="go" id="fin">Terminer la séance</button>
   <button id="ret">Accueil</button>`);
+  document.getElementById("pause").onchange = e => { data.pause = data.cur.pause = Number(e.target.value); save(); };
   app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => exercice(all()[b.dataset.i]));
+  app.querySelectorAll("[data-suppr]").forEach(b => b.onclick = () => {
+    if(!confirm("Supprimer cet exercice de la séance ?")) return;
+    const [retire] = data.cur.items.splice(Number(b.dataset.suppr), 1);
+    if(data.cur.plan) delete data.cur.plan[retire.key];
+    if(data.cur.repos && retire.sets.some(x => x.id === data.cur.repos.id)) data.cur.repos = null;
+    save(); tic(); liste();
+  });
   bouton("add", () => {
     const n = document.getElementById("nom").value.trim();
     if(!n || all().some(e => e[0].toLowerCase() === n.toLowerCase())) return;
@@ -171,6 +208,8 @@ function exercice([nom, , type]){
   const cible = (data.cible || {})[nom] || (u === 1 ? 60 : 600);
   const durees = u === 1 ? [...Array(20)].map((_,n) => (n+1)*15) : [...Array(60)].map((_,n) => (n+1)*60);
   const liste_s = (v, l) => [...new Set([...l, v])].sort((a,b) => a-b).map(x => `<option value="${x}" ${x === v ? "selected" : ""}>${mmss(x)}</option>`).join("");
+  const ancienne = avant && (avant.sets[faites] || avant.sets.at(-1));
+  const repere = Math.min(60, Math.max(1, Math.round((ancienne || (item && item.sets.at(-1)) || {val:10}).val)));
   ecran(`<h1>${esc(nom)}</h1>
   ${opts.map((o,n) => `<select data-o="${n}" aria-label="Option ${n+1}">${o.map(v => `<option ${v === choix[n] ? "selected" : ""}>${v}</option>`).join("")}</select>`).join("")}
   <div class="box"><b>Dernière fois</b><div class="dim">${avant ? avant.sets.map(s => esc(texte(s,type))).join("<br>") : "Première fois pour cette variante."}</div></div>
@@ -179,9 +218,10 @@ function exercice([nom, , type]){
   ${type === "t" ? `<label>Temps visé (min:s)<select id="cible">${liste_s(cible, durees)}</select></label>` : ""}
   <div ${fini ? "hidden" : ""}><h2>Série ${faites+1} sur ${total}</h2>
   ${type !== "t" ? `<label>${assist ? "Assistance (kg)" : "Charge (kg), facultative au poids du corps"}<input id="kg" inputmode="decimal" value="${esc(modele.kg || "")}"></label>` : ""}
-  <label>${type === "t" ? (u === 1 ? "Durée tenue (secondes)" : "Durée (minutes)") : "Répétitions"}<input id="val" inputmode="decimal" placeholder="À remplir"></label>
+  ${type === "t" ? `<label>${u === 1 ? "Durée tenue (secondes)" : "Durée (minutes)"}<input id="val" inputmode="decimal" placeholder="À remplir"></label>`
+    : `<p>Fais défiler, puis touche ton nombre de répétitions${derniere ? " pour passer à l’exercice suivant" : ""}.</p><div id="roue">${[...Array(60)].map((_,n) => `<button data-r="${n+1}" ${n+1 === repere ? 'class="repere"' : ""}>${n+1}</button>`).join("")}</div>`}
   ${type === "t" ? '<button id="go">Démarrer le chrono de l’exercice</button>' : ""}
-  <button class="go" id="ok">${derniere ? "Enregistrer l’exercice" : "Passer à la série suivante"}</button></div>
+  <button class="go" id="ok" ${type === "t" ? "" : "hidden"}>${derniere ? "Passer à l’exercice suivant" : "Passer à la série suivante"}</button></div>
   ${fini ? `<p>Les ${total} séries sont faites. Bravo !</p>` : ""}
   <button id="son">Son de fin de repos : ${data.muet ? "coupé" : "activé"}</button>
   ${item ? item.sets.map((s,n) => `<button data-s="${n}">Série ${n+1} : ${esc(texte(s,type))} ✕</button>`).join("") : ""}
@@ -202,7 +242,7 @@ function exercice([nom, , type]){
   if(type === "t"){
     let debut = 0, t;
     bouton("go", () => {
-      preparer(); finRepos();
+      preparer(); data.cur.repos = null; tic();
       const b = document.getElementById("go"), champ = document.getElementById("val");
       if(debut){ clearInterval(t); debut = 0; b.textContent = "Recommencer le chrono"; return; }
       debut = Date.now();
@@ -216,18 +256,24 @@ function exercice([nom, , type]){
       t = setInterval(maj, 250); maj();
     });
   }
-  bouton("ok", () => {
-    const val = nb(document.getElementById("val").value) / (type === "t" ? 60 / u : 1);
+  const valider = val => {
     if(val <= 0) return;
     const champ = document.getElementById("kg");
     let it = item;
     if(!it){ it = {name:nom, key, type, sets:[]}; data.cur.items.push(it); }
     preparer();
     const id = Date.now();
-    it.sets.push({id, val, kg: champ ? nb(champ.value) : 0, assist});
-    data.cur.repos = {id, nom, start:id, prevu:(data.duree || {})[nom] || 90};
+    it.sets.push({id, val, kg: champ ? nb(champ.value) : 0, assist, repos: derniere ? 0 : (data.duree || {})[nom] || 90});
+    data.cur.repos = {id, nom, start:id, entre:derniere, prevu:derniere ? (data.cur.pause || data.pause || 120) : (data.duree || {})[nom] || 90};
     save(); if(derniere) liste(); else exercice([nom, "", type]); tic();
-  });
+  };
+  bouton("ok", () => valider(nb(document.getElementById("val").value) / (60 / u)));
+  app.querySelectorAll("[data-r]").forEach(x => x.onclick = () => valider(Number(x.dataset.r)));
+  const roue = document.getElementById("roue");
+  if(type !== "t" && roue && roue.children){
+    const c = roue.children[repere - 1];
+    roue.scrollLeft = c.offsetLeft - (roue.clientWidth - c.offsetWidth) / 2;
+  }
   app.querySelectorAll("[data-s]").forEach(b => b.onclick = () => {
     if(!confirm("Supprimer cette série ?")) return;
     item.sets.splice(b.dataset.s, 1);
