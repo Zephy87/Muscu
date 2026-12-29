@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Muscu">
+<title>Muscu</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#14202b;color:#f2f5f7;font:18px -apple-system,sans-serif}
+main{max-width:480px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+button,select,input{font:inherit;width:100%;box-sizing:border-box;min-height:52px;border-radius:12px;border:2px solid #5c7185;background:#1e2f3f;color:#f2f5f7;padding:8px 12px;margin:5px 0}
+button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
+.box{background:#1e2f3f;border-radius:12px;padding:10px 14px;margin:8px 0}
+.dim{color:#a9b8c6}
+h2{font-size:18px;margin:18px 0 4px;color:#a9b8c6}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+// 1. La liste des exercices : [nom, groupe, type]
+// type : "w" = charge, "b" = poids du corps, "t" = durée
+const BASE = [
+ ["Montées de marche","Endurance","t"],["Vélo fixe","Endurance","t"],
+ ["Dips","Haut du corps","b"],["Pompes","Haut du corps","b"],["Tractions","Haut du corps","b"],
+ ["Presse","Jambes","w"],["Squats","Jambes","w"],["Fentes","Jambes","w"],
+ ["Gainage","Abdos","t"]
+];
+// 2. Les options à choisir pour certains exercices
+const OPTIONS = {
+ "Dips":[["Sans assistance","Avec assistance"]],
+ "Tractions":[["Sans assistance","Avec assistance"],["Pronation","Supination"],
+   ["Mains serrées","Largeur d’épaules","Mains écartées"],["Bras tendus","Coudes fléchis"]],
+ "Pompes":[["Larges","Serrées"]]
+};
+
+// 3. La sauvegarde dans le téléphone
+const KEY = "muscu-v1";
+let data = {custom:[], sessions:[], cur:null, choix:{}};
+let lectureOk = true;
+try { data = JSON.parse(localStorage.getItem(KEY)) || data; } catch(e) { lectureOk = false; }
+function save(){
+  if(!lectureOk) return;
+  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  catch(e) { alert("Sauvegarde impossible sur cet appareil."); }
+}
+
+const app = document.getElementById("app");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const all = () => BASE.concat(data.custom);
+const nb = v => parseFloat(String(v).replace(",", ".")) || 0;
+const jour = t => new Date(t).toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+function texte(s, type){
+  if(type === "t") return s.val + " min";
+  let kg = s.kg ? (s.assist ? " (assistance " : " à ") + s.kg + " kg" + (s.assist ? ")" : "") : "";
+  return s.val + " rép." + kg;
+}
+function ecran(html){ app.innerHTML = html; window.scrollTo(0,0); }
+function bouton(id, action){ document.getElementById(id).onclick = action; }
+function resume(items){
+  return items.map(i => `<div class="box"><b>${esc(i.key)}</b><div class="dim">${i.sets.map(s => esc(texte(s,i.type))).join("<br>")}</div></div>`).join("");
+}
+
+// 4. Les écrans
+function accueil(){
+  ecran(`<h1>Mon carnet de muscu</h1>
+  <button class="go" id="new">${data.cur ? "Reprendre la séance" : "Créer une séance"}</button>
+  <h2>Historique</h2>
+  ${data.sessions.slice().reverse().map(s => `<details class="box"><summary>${jour(s.start)}</summary>${resume(s.items)}</details>`).join("") || '<p class="dim">Aucune séance pour l’instant.</p>'}
+  <button id="exp">Exporter ma sauvegarde</button>`);
+  bouton("new", () => { if(!data.cur){ data.cur = {start:Date.now(), items:[]}; save(); } liste(); });
+  bouton("exp", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:"application/json"}));
+    a.download = "muscu-sauvegarde.json"; a.click();
+  });
+}
+
+function liste(){
+  const groupes = [...new Set(all().map(e => e[1]))];
+  ecran(`<h1>Choisir un exercice</h1>
+  ${groupes.map(g => `<h2>${esc(g)}</h2>` + all().map((e,i) => e[1] === g ? `<button data-i="${i}">${esc(e[0])}${data.cur.items.some(x => x.name === e[0]) ? " ✓" : ""}</button>` : "").join("")).join("")}
+  <h2>Nouvel exercice</h2>
+  <input id="nom" placeholder="Nom de l’exercice">
+  <select id="type"><option value="w">Avec charge</option><option value="b">Poids du corps</option><option value="t">Durée</option></select>
+  <button id="add">Ajouter</button>
+  <button class="go" id="fin">Terminer la séance</button>
+  <button id="ret">Accueil</button>`);
+  app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => exercice(all()[b.dataset.i]));
+  bouton("add", () => {
+    const n = document.getElementById("nom").value.trim();
+    if(!n || all().some(e => e[0].toLowerCase() === n.toLowerCase())) return;
+    data.custom.push([n, "Mes exercices", document.getElementById("type").value]); save(); liste();
+  });
+  bouton("ret", accueil);
+  bouton("fin", () => {
+    const s = data.cur; data.cur = null;
+    if(s.items.length){ s.end = Date.now(); data.sessions.push(s); }
+    save(); recap(s);
+  });
+}
+
+function exercice([nom, , type]){
+  const opts = OPTIONS[nom] || [];
+  const choix = data.choix[nom] || opts.map(o => o[0]);
+  const key = opts.length ? nom + " : " + choix.join(", ") : nom;
+  const assist = choix.includes("Avec assistance");
+  const item = data.cur.items.find(i => i.key === key);
+  const avant = data.sessions.slice().reverse().map(s => s.items.find(i => i.key === key)).find(Boolean);
+  const modele = item ? item.sets.at(-1) : avant ? avant.sets[0] : {kg:"", val:""};
+  ecran(`<h1>${esc(nom)}</h1>
+  ${opts.map((o,n) => `<select data-o="${n}" aria-label="Option ${n+1}">${o.map(v => `<option ${v === choix[n] ? "selected" : ""}>${v}</option>`).join("")}</select>`).join("")}
+  <div class="box"><b>Dernière fois</b><div class="dim">${avant ? avant.sets.map(s => esc(texte(s,type))).join("<br>") : "Première fois pour cette variante."}</div></div>
+  ${type !== "t" ? `<label>${assist ? "Assistance (kg)" : "Charge (kg), facultative au poids du corps"}<input id="kg" inputmode="decimal" value="${esc(modele.kg || "")}"></label>` : ""}
+  <label>${type === "t" ? "Durée (minutes)" : "Répétitions"}<input id="val" inputmode="decimal" value="${esc(modele.val)}"></label>
+  <button class="go" id="ok">Série terminée</button>
+  ${item ? item.sets.map((s,n) => `<button data-s="${n}">Série ${n+1} : ${esc(texte(s,type))} ✕</button>`).join("") : ""}
+  <button id="ret">Enregistrer et revenir au menu</button>`);
+  app.querySelectorAll("[data-o]").forEach(sel => sel.onchange = () => {
+    choix[sel.dataset.o] = sel.value; data.choix[nom] = choix.slice(); save(); exercice([nom, "", type]);
+  });
+  bouton("ok", () => {
+    const val = nb(document.getElementById("val").value);
+    if(val <= 0) return;
+    const champ = document.getElementById("kg");
+    let it = item;
+    if(!it){ it = {name:nom, key, type, sets:[]}; data.cur.items.push(it); }
+    it.sets.push({val, kg: champ ? nb(champ.value) : 0, assist});
+    save(); exercice([nom, "", type]);
+  });
+  app.querySelectorAll("[data-s]").forEach(b => b.onclick = () => {
+    if(!confirm("Supprimer cette série ?")) return;
+    item.sets.splice(b.dataset.s, 1);
+    if(!item.sets.length) data.cur.items.splice(data.cur.items.indexOf(item), 1);
+    save(); exercice([nom, "", type]);
+  });
+  bouton("ret", liste);
+}
+
+function recap(s){
+  const min = Math.round((Date.now() - s.start) / 60000);
+  ecran(`<h1>Séance terminée</h1><p>${min} min, ${s.items.length} exercice(s). Bravo !</p>${resume(s.items)}<button class="go" id="ret">Accueil</button>`);
+  bouton("ret", accueil);
+}
+accueil();
+</script>
+</body>
+</html>
