@@ -19,6 +19,7 @@ button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 #series:empty{display:none}
 #series span{width:40px;height:40px;line-height:36px;box-sizing:border-box;border:2px solid #5c7185;border-radius:50%;text-align:center;font-weight:700}
 #series span.encours{border-color:#f5c518}
+#series.pret span.encours{border-color:#3ddc84;border-width:4px;line-height:32px;color:#3ddc84}
 #series span.faite{background:#3ddc84;border-color:#3ddc84;color:#14202b}
 #chrono{border-bottom:2px solid #5c7185;padding:4px 16px;text-align:center}
 #temps{font-size:52px;font-weight:700;color:#f5c518;font-variant-numeric:tabular-nums}
@@ -28,6 +29,18 @@ button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 .roue button.repere{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 .lueur{position:fixed;z-index:20;pointer-events:none;border-radius:12px;background:rgba(255,224,102,.45);box-shadow:0 0 18px 8px #ffd83d;animation:lueur .5s ease-out forwards}
 @keyframes lueur{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(1.15)}}
+#fenetre{position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.75);display:flex;align-items:flex-end}
+#fenetre[hidden]{display:none}
+#fenetre>div{width:100%;max-width:480px;margin:auto auto 0;background:#14202b;border-radius:20px 20px 0 0;padding:8px 12px calc(16px + env(safe-area-inset-bottom));max-height:90%;overflow-y:auto}
+.grille{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.grille button{margin:0;padding:4px}
+.grille button.repere{background:#f5c518;color:#14202b;font-weight:700}
+.cal{display:grid;grid-template-columns:repeat(7,1fr) 36px;gap:4px;text-align:center;align-items:center}
+.cal button{margin:0;padding:0;min-height:44px;font-size:16px;border-radius:8px}
+.cal button.fait{background:#3ddc84;border-color:#3ddc84;color:#14202b;font-weight:700}
+.cal button.auj{border-color:#f5c518;border-width:4px}
+.barre{display:grid;grid-template-columns:56px 1fr 72px;gap:8px;align-items:center;margin:8px 0;font-size:15px}
+.barre i{display:block;height:18px;border-radius:4px;background:#f5c518;min-width:4px}
 </style>
 </head>
 <body>
@@ -37,6 +50,7 @@ button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 </div>
 </div>
 <main id="app"></main>
+<div id="fenetre" hidden></div>
 <script>
 // 1. La liste des exercices : [nom, groupe, type]
 // type : "w" = charge, "b" = poids du corps, "t" = durée
@@ -112,6 +126,7 @@ function bip(){
 let sonne = false;
 function tic(){
   const rp = data.cur && data.cur.repos;
+  document.getElementById("series").className = rp && Date.now() - rp.start >= rp.prevu * 1000 ? "pret" : "";
   const fini = !rp || Date.now() - rp.start > (rp.prevu + 10) * 1000;
   if(rp && Date.now() - rp.start >= rp.prevu * 1000 && !sonne){ sonne = true; bip(); }
   document.getElementById("chrono").hidden = fini;
@@ -150,6 +165,7 @@ function accueil(){
   ecran(`<h1>Mon carnet de muscu</h1>
   <button class="go" id="new">${data.cur ? "Reprendre la séance" : "Créer une séance"}</button>
   ${data.cur ? '<button id="autre">Créer une nouvelle séance</button><button id="jeter">Supprimer la séance en cours</button>' : ""}
+  <div class="ligne"><button id="cal">Calendrier</button><button id="stats">Statistiques</button></div>
   <h2>Historique</h2>
   ${data.sessions.map((x,n) => `<details class="box"><summary>${jour(x.start)}</summary>
     ${x.items.map((i,k) => resume([i]) + `<button data-ex="${n}-${k}">Supprimer ${esc(i.key)}</button>`).join("")}
@@ -178,6 +194,8 @@ function accueil(){
     if(!data.sessions[n].items.length) data.sessions.splice(n, 1);
     save(); accueil();
   });
+  bouton("cal", () => calendrier(new Date()));
+  bouton("stats", () => statistiques());
   bouton("exp", () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:"application/json"}));
@@ -215,6 +233,19 @@ function liste(){
     if(s.items.length){ s.end = Date.now(); data.sessions.push(s); }
     save(); recap(s);
   });
+}
+
+let lancerRepos;
+function choisirRepos(titre, defaut){
+  const f = document.getElementById("fenetre");
+  f.innerHTML = `<div><h2>${titre}</h2><div class="grille">${[...Array(20)].map((_,n) => (n+1)*15).map(d => `<button data-d="${d}" ${d === defaut ? 'class="repere"' : ""}>${mmss(d)}</button>`).join("")}</div><button data-d="0">Sans chrono</button></div>`;
+  f.hidden = false;
+  f.onclick = e => {
+    const d = e.target.dataset.d;
+    if(d === undefined) return;
+    f.hidden = true;
+    if(Number(d)) lancerRepos(Number(d));
+  };
 }
 
 function exercice(ex, garder){
@@ -274,16 +305,19 @@ function exercice(ex, garder){
     if(!it){ it = {name:nom, key, type, sets:[]}; data.cur.items.push(it); }
     it.sets.push({id:Date.now(), val, kg: type === "t" ? 0 : kg, assist, repos:0});
     data.cur.repos = null; save(); tic(); dessine();
+    const dernierTour = it.sets.length >= total;
+    choisirRepos(dernierTour ? "Repos avant l’exercice suivant" : "Temps de repos", dernierTour ? data.pause || 120 : repos);
   };
   chaque("r", v => valider(Number(v)));
-  chaque("repos", v => {
+  lancerRepos = v => {
     const d = Number(v), dernier = item && item.sets.at(-1);
     preparer();
-    data.duree = data.duree || {}; data.duree[nom] = d;
+    if(fini) data.pause = d; else { data.duree = data.duree || {}; data.duree[nom] = d; }
     if(dernier && !fini) dernier.repos = d;
     data.cur.repos = {id: dernier ? dernier.id : 0, nom, start:Date.now(), entre:fini, prevu:d};
     save(); sonne = false; if(fini) liste(); else dessine(); tic();
-  });
+  };
+  chaque("repos", lancerRepos);
   chaque("s", n => {
     if(!confirm("Supprimer cette série ?")) return;
     item.sets.splice(Number(n), 1);
@@ -317,6 +351,77 @@ function exercice(ex, garder){
     const c = el.querySelector("[data-c]");
     if(c) el.scrollLeft = c.offsetLeft - (el.clientWidth - c.offsetWidth) / 2;
   });
+}
+
+const seances = () => data.sessions.concat(data.cur && data.cur.items.length ? [data.cur] : []);
+const pluriel = n => n + (n > 1 ? " séances" : " séance");
+
+function calendrier(mois, choisi){
+  const an = mois.getFullYear(), m = mois.getMonth();
+  const duJour = d => seances().filter(x => new Date(x.start).toDateString() === d.toDateString());
+  const decalage = (new Date(an, m, 1).getDay() + 6) % 7; // la semaine commence le lundi
+  const jours = new Date(an, m+1, 0).getDate();
+  let cases = ["L","M","M","J","V","S","D","Sem."].map(j => `<span class="dim">${j}</span>`).join("");
+  for(let l = 0; l*7 < decalage + jours; l++){
+    let semaine = 0;
+    for(let c = 0; c < 7; c++){
+      const d = new Date(an, m, l*7 + c - decalage + 1), n = duJour(d).length;
+      semaine += n;
+      cases += d.getMonth() !== m ? "<span></span>" : `<button data-j="${d.getDate()}" class="${n ? "fait" : ""} ${d.toDateString() === new Date().toDateString() ? "auj" : ""}">${d.getDate()}</button>`;
+    }
+    cases += `<b>${semaine || "·"}</b>`;
+  }
+  const total = seances().filter(x => { const d = new Date(x.start); return d.getFullYear() === an && d.getMonth() === m; }).length;
+  ecran(`<h1>Calendrier</h1>
+  <div class="ligne"><button id="avant" aria-label="Mois précédent">‹</button><button disabled>${mois.toLocaleDateString("fr-FR",{month:"long",year:"numeric"})}</button><button id="apres" aria-label="Mois suivant">›</button></div>
+  <p>${pluriel(total)} ce mois-ci</p><div class="cal">${cases}</div>
+  ${choisi ? `<h2>${jour(choisi)}</h2>` + (duJour(choisi).map(x => resume(x.items)).join("") || '<p class="dim">Pas de séance ce jour-là.</p>') : ""}
+  <button class="go" id="ret">Accueil</button>`);
+  bouton("avant", () => calendrier(new Date(an, m-1, 1)));
+  bouton("apres", () => calendrier(new Date(an, m+1, 1)));
+  bouton("ret", accueil);
+  app.querySelectorAll("[data-j]").forEach(b => b.onclick = () => calendrier(mois, new Date(an, m, Number(b.dataset.j))));
+}
+
+function statistiques(cle, mesure){
+  const tous = seances().slice().sort((a,b) => a.start - b.start);
+  const cles = [...new Set(tous.flatMap(x => x.items.map(i => i.key)))].sort();
+  if(!cles.length){
+    ecran(`<h1>Statistiques</h1><p>Enregistre une première séance pour voir tes progrès.</p><button class="go" id="ret">Accueil</button>`);
+    return bouton("ret", accueil);
+  }
+  cle = cles.includes(cle) ? cle : cles[0];
+  const points = tous.flatMap(x => x.items.filter(i => i.key === cle).map(i => ({date:x.start, type:i.type, sets:i.sets})));
+  const somme = (p, f) => p.sets.reduce((t,v) => t + f(v), 0);
+  const assist = points.some(p => p.sets.some(v => v.assist));
+  const temps = points[0].type === "t";
+  const mesures = temps ? [["Durée totale", p => somme(p, v => v.val)], ["Meilleure durée", p => Math.max(...p.sets.map(v => v.val))]]
+    : [["Répétitions totales", p => somme(p, v => v.val)], ["Meilleure série", p => Math.max(...p.sets.map(v => v.val))]];
+  if(!temps && assist) mesures.unshift(["Assistance la plus basse (kg)", p => Math.min(...p.sets.map(v => v.kg))]);
+  else if(!temps && points.some(p => p.sets.some(v => v.kg))) mesures.unshift(["Charge max (kg)", p => Math.max(...p.sets.map(v => v.kg))], ["Volume soulevé (kg)", p => somme(p, v => v.val * v.kg)]);
+  mesure = mesure < mesures.length ? mesure : 0;
+  const valeurs = points.map(mesures[mesure][1]);
+  const max = Math.max(...valeurs, 1);
+  const format = v => temps ? mmss(Math.round(v * 60)) : String(Math.round(v * 10) / 10).replace(".", ",");
+  const ecart = valeurs.at(-1) - valeurs[0];
+  const semaines = [...Array(8)].map((_,n) => {
+    const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - (d.getDay() + 6) % 7 - 7 * (7-n));
+    const fin = new Date(d); fin.setDate(fin.getDate() + 7);
+    return {date:d, n:tous.filter(x => x.start >= d && x.start < fin).length};
+  });
+  const court = d => new Date(d).toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"});
+  const ligne = (d, v, m, t) => `<div class="barre"><span class="dim">${court(d)}</span><span><i style="width:${v/m*100}%;${v ? "" : "opacity:0"}"></i></span><span>${t}</span></div>`;
+  ecran(`<h1>Statistiques</h1>
+  <select id="exo" aria-label="Exercice">${cles.map(k => `<option ${k === cle ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
+  <select id="mes" aria-label="Mesure">${mesures.map((x,n) => `<option value="${n}" ${n === mesure ? "selected" : ""}>${x[0]}</option>`).join("")}</select>
+  <p>${points.length < 2 ? "Encore une séance sur cet exercice pour comparer." : "Depuis la première fois : " + (ecart < 0 ? "−" : "+") + format(Math.abs(ecart))}</p>
+  ${points.slice(-10).map((p,n) => ligne(p.date, valeurs.slice(-10)[n], max, format(valeurs.slice(-10)[n]))).join("")}
+  <h2>Séances par semaine (8 dernières)</h2>
+  ${semaines.map(w => ligne(w.date, w.n, Math.max(1, ...semaines.map(x => x.n)), w.n)).join("")}
+  <button class="go" id="ret">Accueil</button>`);
+  document.getElementById("exo").onchange = e => statistiques(e.target.value, 0);
+  document.getElementById("mes").onchange = e => statistiques(cle, Number(e.target.value));
+  bouton("ret", accueil);
 }
 
 function recap(s){
