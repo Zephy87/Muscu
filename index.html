@@ -75,8 +75,17 @@ function resume(items){
 // 4. Le chrono de repos, le son et l'écran allumé
 function mmss(t){ return Math.floor(t/60) + ":" + String(t%60).padStart(2,"0"); }
 let audio, verrou;
+// iOS peut bloquer le son après une mise en veille : on le relance, ou on le recrée
+function reveiller(){
+  try {
+    if(audio && (audio.state === "interrupted" || audio.state === "closed")){ if(audio.state !== "closed") audio.close(); audio = null; }
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if(audio.state !== "running") audio.resume();
+  } catch(e) {}
+}
+document.addEventListener("touchend", reveiller);
 function preparer(){
-  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch(e) {}
+  reveiller();
   allumer();
 }
 async function allumer(){
@@ -238,7 +247,7 @@ function exercice([nom, , type]){
   if(type === "t") document.getElementById("cible").onchange = e => {
     data.cible = data.cible || {}; data.cible[nom] = Number(e.target.value); save(); exercice([nom, "", type]);
   };
-  bouton("son", () => { data.muet = !data.muet; save(); exercice([nom, "", type]); });
+  bouton("son", () => { data.muet = !data.muet; save(); reveiller(); bip(); exercice([nom, "", type]); });
   if(type === "t"){
     let debut = 0, t;
     bouton("go", () => {
