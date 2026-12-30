@@ -170,7 +170,9 @@ function accueil(){
   ${data.sessions.map((x,n) => `<details class="box"><summary>${jour(x.start)}</summary>
     ${x.items.map((i,k) => resume([i]) + `<button data-ex="${n}-${k}">Supprimer ${esc(i.key)}</button>`).join("")}
     <button data-seance="${n}">Supprimer toute la séance</button></details>`).reverse().join("") || '<p class="dim">Aucune séance pour l’instant.</p>'}
-  <button id="exp">Exporter ma sauvegarde</button>`);
+  <button id="exp">Exporter ma sauvegarde</button>
+  <button id="imp">Restaurer ma sauvegarde</button>
+  <input type="file" id="fichier" accept=".json,application/json" hidden>`);
   bouton("new", () => { if(!data.cur){ data.cur = {start:Date.now(), items:[]}; save(); } liste(); });
   if(data.cur){
     bouton("autre", () => {
@@ -196,11 +198,32 @@ function accueil(){
   });
   bouton("cal", () => calendrier(new Date()));
   bouton("stats", () => statistiques());
+  const fichier = document.getElementById("fichier");
+  bouton("imp", () => fichier.click());
+  fichier.onchange = async () => {
+    try { restaurer(JSON.parse(await fichier.files[0].text())); }
+    catch(e) { alert("Ce fichier n’est pas une sauvegarde valide."); }
+  };
   bouton("exp", () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:"application/json"}));
     a.download = "muscu-sauvegarde.json"; a.click();
   });
+}
+
+// Ajoute le contenu d'une sauvegarde sans rien effacer de ce qui est déjà là
+function restaurer(s){
+  if(!s || !Array.isArray(s.sessions) || !s.sessions.every(x => Array.isArray(x.items))) throw new Error("format");
+  const deja = new Set(data.sessions.concat(data.cur || []).map(x => x.start));
+  const nouvelles = s.sessions.filter(x => !deja.has(x.start));
+  data.sessions = data.sessions.concat(nouvelles).sort((a,b) => a.start - b.start);
+  if(!data.cur && s.cur && !deja.has(s.cur.start)) data.cur = s.cur;
+  const noms = new Set(all().map(e => e[0].toLowerCase()));
+  data.custom = data.custom.concat((s.custom || []).filter(e => !noms.has(e[0].toLowerCase())));
+  ["choix","duree","cible"].forEach(k => data[k] = Object.assign({}, s[k], data[k]));
+  data.pause = data.pause || s.pause;
+  save(); accueil();
+  alert(nouvelles.length + " séance(s) ajoutée(s) à l’historique.");
 }
 
 function liste(){
