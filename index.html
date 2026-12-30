@@ -41,6 +41,11 @@ button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 .cal button.auj{border-color:#f5c518;border-width:4px}
 .barre{display:grid;grid-template-columns:56px 1fr 72px;gap:8px;align-items:center;margin:8px 0;font-size:15px}
 .barre i{display:block;height:18px;border-radius:4px;background:#f5c518;min-width:4px}
+.damier{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.damier button{margin:0;aspect-ratio:4/3;border-radius:18px;font-weight:700;box-shadow:0 4px 0 #0b1219;overflow-wrap:anywhere}
+.damier button.plus{border-style:dashed;background:transparent;color:#a9b8c6;font-size:44px;font-weight:400;box-shadow:none}
+input+select{margin-top:5px}
+.damier button.fait{border-color:#3ddc84;color:#3ddc84}
 </style>
 </head>
 <body>
@@ -226,15 +231,28 @@ function restaurer(s){
   alert(nouvelles.length + " séance(s) ajoutée(s) à l’historique.");
 }
 
+function nouvelExercice(groupe){
+  const f = document.getElementById("fenetre");
+  const defaut = groupe === "Endurance" ? "t" : groupe === "Jambes" ? "w" : "b";
+  f.innerHTML = `<div><h2>Nouvel exercice : ${esc(groupe)}</h2><input id="nom" placeholder="Nom de l’exercice">
+  <select id="type">${[["w","Avec charge"],["b","Poids du corps"],["t","Durée"]].map(t => `<option value="${t[0]}" ${t[0] === defaut ? "selected" : ""}>${t[1]}</option>`).join("")}</select>
+  <button class="go" id="add">Ajouter</button><button id="annule">Annuler</button></div>`;
+  f.hidden = false; f.onclick = null;
+  bouton("annule", () => { f.hidden = true; });
+  bouton("add", () => {
+    const n = document.getElementById("nom").value.trim();
+    if(!n) return;
+    if(all().some(e => e[0].toLowerCase() === n.toLowerCase())) return alert("Cet exercice existe déjà.");
+    data.custom.push([n, groupe, document.getElementById("type").value]);
+    save(); f.hidden = true; liste();
+  });
+}
+
 function liste(){
   const groupes = [...new Set(all().map(e => e[1]))];
   ecran(`<h1>Choisir un exercice</h1>
-  ${groupes.map(g => `<h2>${esc(g)}</h2>` + all().map((e,i) => e[1] === g ? `<button data-i="${i}">${esc(e[0])}${data.cur.items.some(x => x.name === e[0]) ? " ✓" : ""}</button>` : "").join("")).join("")}
+  ${groupes.map(g => `<h2>${esc(g)}</h2><div class="damier">` + all().map((e,i) => e[1] === g ? `<button data-i="${i}" class="${data.cur.items.some(x => x.name === e[0]) ? "fait" : ""}">${esc(e[0])}${data.cur.items.some(x => x.name === e[0]) ? " ✓" : ""}</button>` : "").join("") + `<button class="plus" data-plus="${esc(g)}" aria-label="Ajouter un exercice : ${esc(g)}">+</button>`.repeat(all().filter(e => e[1] === g).length % 2 ? 1 : 2) + "</div>").join("")}
   ${data.cur.items.length ? "<h2>Dans cette séance</h2>" + data.cur.items.map((i,k) => `<button data-suppr="${k}">${esc(i.key)} (${i.sets.length} série(s)) ✕</button>`).join("") : ""}
-  <h2>Nouvel exercice</h2>
-  <input id="nom" placeholder="Nom de l’exercice">
-  <select id="type"><option value="w">Avec charge</option><option value="b">Poids du corps</option><option value="t">Durée</option></select>
-  <button id="add">Ajouter</button>
   <button class="go" id="fin">Terminer la séance</button>
   <button id="ret">Accueil</button>`);
   app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => exercice(all()[b.dataset.i]));
@@ -245,11 +263,7 @@ function liste(){
     if(data.cur.repos && retire.sets.some(x => x.id === data.cur.repos.id)) data.cur.repos = null;
     save(); tic(); liste();
   });
-  bouton("add", () => {
-    const n = document.getElementById("nom").value.trim();
-    if(!n || all().some(e => e[0].toLowerCase() === n.toLowerCase())) return;
-    data.custom.push([n, "Mes exercices", document.getElementById("type").value]); save(); liste();
-  });
+  app.querySelectorAll("[data-plus]").forEach(b => b.onclick = () => nouvelExercice(b.dataset.plus));
   bouton("ret", accueil);
   bouton("fin", () => {
     data.cur.repos = null; const s = data.cur; data.cur = null; tic(); if(verrou) verrou.release();
