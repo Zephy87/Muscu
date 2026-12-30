@@ -9,22 +9,32 @@
 <style>
 :root{color-scheme:dark}
 body{margin:0;background:#14202b;color:#f2f5f7;font:18px -apple-system,sans-serif}
-main{max-width:480px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+main{max-width:480px;margin:auto;padding:20px 16px calc(32px + env(safe-area-inset-bottom))}
 button,select,input{font:inherit;width:100%;box-sizing:border-box;min-height:52px;border-radius:12px;border:2px solid #5c7185;background:#1e2f3f;color:#f2f5f7;padding:8px 12px;margin:5px 0}
 button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 .box{background:#1e2f3f;border-radius:12px;padding:10px 14px;margin:8px 0}
 .dim{color:#a9b8c6}
-#chrono{position:sticky;top:0;background:#14202b;border-bottom:2px solid #5c7185;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;text-align:center}
-#temps{font-size:64px;font-weight:700;color:#f5c518;font-variant-numeric:tabular-nums}
+#haut{position:sticky;top:0;z-index:10;background:#14202b;padding-top:env(safe-area-inset-top)}
+#series{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px 16px;border-bottom:2px solid #5c7185}
+#series:empty{display:none}
+#series span{width:40px;height:40px;line-height:36px;box-sizing:border-box;border:2px solid #5c7185;border-radius:50%;text-align:center;font-weight:700}
+#series span.encours{border-color:#f5c518}
+#series span.faite{background:#3ddc84;border-color:#3ddc84;color:#14202b}
+#chrono{border-bottom:2px solid #5c7185;padding:4px 16px;text-align:center}
+#temps{font-size:52px;font-weight:700;color:#f5c518;font-variant-numeric:tabular-nums}
 .ligne{display:flex;gap:8px}
 .roue{position:relative;display:flex;overflow-x:auto;scroll-snap-type:x proximity}
 .roue button{flex:0 0 20%;min-height:64px;font-size:22px;padding:4px;scroll-snap-align:center;touch-action:manipulation}
 .roue button.repere{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
+.lueur{position:fixed;z-index:20;pointer-events:none;border-radius:12px;background:rgba(255,224,102,.45);box-shadow:0 0 18px 8px #ffd83d;animation:lueur .5s ease-out forwards}
+@keyframes lueur{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(1.15)}}
 </style>
 </head>
 <body>
+<div id="haut"><div id="series"></div>
 <div id="chrono" hidden><div id="temps"></div><div class="dim" id="info"></div>
 <div class="ligne"><button id="moins">−15 s</button><button id="plus">+15 s</button></div>
+</div>
 </div>
 <main id="app"></main>
 <script>
@@ -65,7 +75,7 @@ function texte(s, type){
   let kg = s.kg ? (s.assist ? " (assistance " : " à ") + s.kg + " kg" + (s.assist ? ")" : "") : "";
   return s.val + " rép." + kg + (s.repos ? ", repos " + mmss(s.repos) : "");
 }
-function ecran(html){ app.innerHTML = html; window.scrollTo(0,0); }
+function ecran(html){ document.getElementById("series").innerHTML = ""; app.innerHTML = html; window.scrollTo(0,0); }
 function bouton(id, action){ document.getElementById(id).onclick = action; }
 function resume(items){
   return items.map(i => `<div class="box"><b>${esc(i.key)}</b><div class="dim">${i.sets.map(s => esc(texte(s,i.type))).join("<br>")}</div></div>`).join("");
@@ -123,6 +133,17 @@ function regler(d){
 document.getElementById("moins").onclick = () => regler(-15);
 document.getElementById("plus").onclick = () => regler(15);
 setInterval(tic, 250);
+
+// Halo lumineux : dessiné par-dessus, il reste visible même si l'écran change
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("button");
+  if(!b) return;
+  const z = b.getBoundingClientRect(), l = document.createElement("div");
+  l.className = "lueur";
+  Object.assign(l.style, {left:z.left+"px", top:z.top+"px", width:z.width+"px", height:z.height+"px"});
+  document.body.appendChild(l);
+  setTimeout(() => l.remove(), 500);
+}, true);
 
 // 5. Les écrans
 function accueil(){
@@ -234,6 +255,8 @@ function exercice(ex, garder){
   <h2>Repos : touche une durée pour lancer le chrono</h2>${roue("repos", nombres(20).map(n => n*15), repos, mmss)}
   <button id="son">Son de fin de repos : ${data.muet ? "coupé" : "activé"}</button>
   <button id="ret" ${fini ? 'class="go"' : ""}>${fini ? "Passer à l’exercice suivant" : "Revenir au menu"}</button>`);
+  document.getElementById("series").innerHTML = nombres(total).map(n =>
+    `<span class="${n <= faites ? "faite" : n === faites+1 ? "encours" : ""}" aria-label="Série ${n}${n <= faites ? " faite" : ""}">${n <= faites ? "✓" : n}</span>`).join("");
   if(garder) window.scrollTo(0, y);
   const chaque = (attr, f) => app.querySelectorAll("[data-" + attr + "]").forEach(x => x.onclick = () => f(x.dataset[attr], x));
   app.querySelectorAll("[data-o]").forEach(sel => sel.onchange = () => {
