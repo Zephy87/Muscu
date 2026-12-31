@@ -45,6 +45,8 @@ button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 .damier button{margin:0;aspect-ratio:4/3;border-radius:18px;font-weight:700;box-shadow:0 4px 0 #0b1219;overflow-wrap:anywhere}
 .damier button.plus{border-style:dashed;background:transparent;color:#a9b8c6;font-size:44px;font-weight:400;box-shadow:none}
 input+select{margin-top:5px}
+.damier button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s}
+.damier button.presse{transform:scale(.88);transition:transform .5s;border-color:#f5c518;box-shadow:0 0 16px #f5c518}
 .damier button.fait{border-color:#3ddc84;color:#3ddc84}
 </style>
 </head>
@@ -86,7 +88,10 @@ function save(){
 
 const app = document.getElementById("app");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const all = () => BASE.concat(data.custom);
+// Les exercices de base (moins ceux supprimés, avec tes modifications) + les tiens.
+// La 4e valeur garde le nom d'origine, pour conserver les options.
+const all = () => BASE.filter(b => !(data.masques || []).includes(b[0]))
+  .map(b => [...((data.modifs || {})[b[0]] || b), b[0]]).concat(data.custom);
 const nb = v => parseFloat(String(v).replace(",", ".")) || 0;
 const jour = t => new Date(t).toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
 function texte(s, type){
@@ -227,35 +232,88 @@ function restaurer(s){
   data.custom = data.custom.concat((s.custom || []).filter(e => !noms.has(e[0].toLowerCase())));
   ["choix","duree","cible"].forEach(k => data[k] = Object.assign({}, s[k], data[k]));
   data.pause = data.pause || s.pause;
+  data.modifs = Object.assign({}, s.modifs, data.modifs);
+  data.masques = [...new Set((data.masques || []).concat(s.masques || []))];
   save(); accueil();
   alert(nouvelles.length + " séance(s) ajoutée(s) à l’historique.");
 }
 
-function nouvelExercice(groupe){
+// Appui court : ouvrir. Appui d'une demi-seconde : modifier ou supprimer.
+function appuiLong(b, ex){
+  let minuteur, long = false, x = 0, y = 0;
+  const lacher = () => { clearTimeout(minuteur); if(b.classList) b.classList.remove("presse"); };
+  b.onpointerdown = e => {
+    long = false; x = e.clientX; y = e.clientY;
+    if(b.classList) b.classList.add("presse");
+    minuteur = setTimeout(() => { long = true; lacher(); menuExercice(ex); }, 500);
+  };
+  b.onpointermove = e => { if(Math.hypot(e.clientX - x, e.clientY - y) > 10) lacher(); };
+  b.onpointerup = b.onpointercancel = b.onpointerleave = lacher;
+  b.oncontextmenu = e => e.preventDefault();
+  b.onclick = () => { if(!long) exercice(ex); long = false; };
+}
+function menuExercice(ex){
   const f = document.getElementById("fenetre");
-  const defaut = groupe === "Endurance" ? "t" : groupe === "Jambes" ? "w" : "b";
-  f.innerHTML = `<div><h2>Nouvel exercice : ${esc(groupe)}</h2><input id="nom" placeholder="Nom de l’exercice">
+  f.innerHTML = `<div><h2>${esc(ex[0])}</h2><button id="modif">Modifier</button><button id="suppr">Supprimer</button><button id="annule">Annuler</button></div>`;
+  f.hidden = false; f.onclick = null;
+  bouton("annule", () => { f.hidden = true; });
+  bouton("modif", () => formulaire(ex[1], ex));
+  bouton("suppr", () => {
+    if(!confirm("Supprimer « " + ex[0] + " » de la liste ? Son historique sera conservé.")) return;
+    if(ex[3]){ data.masques = (data.masques || []).concat(ex[3]); }
+    else data.custom = data.custom.filter(e => e[0] !== ex[0]);
+    save(); f.hidden = true; liste();
+  });
+}
+// Un renommage suit dans l'historique, pour que les statistiques restent reliées
+function renommer(ancien, neuf){
+  data.sessions.concat(data.cur || []).forEach(x => x.items.forEach(i => {
+    if(i.name === ancien){ i.name = neuf; i.key = neuf + i.key.slice(ancien.length); }
+  }));
+  if(data.cur && data.cur.plan) Object.keys(data.cur.plan).forEach(k => {
+    if(k === ancien || k.startsWith(ancien + " : ")){ data.cur.plan[neuf + k.slice(ancien.length)] = data.cur.plan[k]; delete data.cur.plan[k]; }
+  });
+  ["choix","duree","cible"].forEach(c => { if(data[c] && ancien in data[c]){ data[c][neuf] = data[c][ancien]; delete data[c][ancien]; } });
+}
+function nouvelExercice(groupe){ formulaire(groupe); }
+
+function formulaire(groupe, ex){
+  const f = document.getElementById("fenetre");
+  const defaut = ex ? ex[2] : groupe === "Endurance" ? "t" : groupe === "Jambes" ? "w" : "b";
+  const groupes = [...new Set(BASE.concat(all()).map(e => e[1]))];
+  f.innerHTML = `<div><h2>${ex ? "Modifier l’exercice" : "Nouvel exercice : " + esc(groupe)}</h2><input id="nom" placeholder="Nom de l’exercice" value="${ex ? esc(ex[0]) : ""}">
+  ${ex ? `<select id="groupe">${groupes.map(g => `<option ${g === groupe ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}
   <select id="type">${[["w","Avec charge"],["b","Poids du corps"],["t","Durée"]].map(t => `<option value="${t[0]}" ${t[0] === defaut ? "selected" : ""}>${t[1]}</option>`).join("")}</select>
-  <button class="go" id="add">Ajouter</button><button id="annule">Annuler</button></div>`;
+  <button class="go" id="add">${ex ? "Enregistrer" : "Ajouter"}</button><button id="annule">Annuler</button></div>`;
   f.hidden = false; f.onclick = null;
   bouton("annule", () => { f.hidden = true; });
   bouton("add", () => {
     const n = document.getElementById("nom").value.trim();
     if(!n) return;
-    if(all().some(e => e[0].toLowerCase() === n.toLowerCase())) return alert("Cet exercice existe déjà.");
-    data.custom.push([n, groupe, document.getElementById("type").value]);
+    if(all().some(e => e[0].toLowerCase() === n.toLowerCase() && !(ex && e[0] === ex[0]))) return alert("Cet exercice existe déjà.");
+    const type = document.getElementById("type").value;
+    if(ex){
+      const fiche = [n, document.getElementById("groupe").value, type];
+      if(ex[3]){ data.modifs = data.modifs || {}; data.modifs[ex[3]] = fiche; }
+      else data.custom = data.custom.map(e => e[0] === ex[0] ? fiche : e);
+      if(n !== ex[0]) renommer(ex[0], n);
+    } else {
+      const supprime = (data.masques || []).find(m => ((data.modifs || {})[m] || [m])[0].toLowerCase() === n.toLowerCase());
+      if(supprime) data.masques = data.masques.filter(m => m !== supprime);
+      else data.custom.push([n, groupe, type]);
+    }
     save(); f.hidden = true; liste();
   });
 }
 
 function liste(){
-  const groupes = [...new Set(all().map(e => e[1]))];
+  const groupes = [...new Set(BASE.concat(all()).map(e => e[1]))];
   ecran(`<h1>Choisir un exercice</h1>
   ${groupes.map(g => `<h2>${esc(g)}</h2><div class="damier">` + all().map((e,i) => e[1] === g ? `<button data-i="${i}" class="${data.cur.items.some(x => x.name === e[0]) ? "fait" : ""}">${esc(e[0])}${data.cur.items.some(x => x.name === e[0]) ? " ✓" : ""}</button>` : "").join("") + `<button class="plus" data-plus="${esc(g)}" aria-label="Ajouter un exercice : ${esc(g)}">+</button>`.repeat(all().filter(e => e[1] === g).length % 2 ? 1 : 2) + "</div>").join("")}
   ${data.cur.items.length ? "<h2>Dans cette séance</h2>" + data.cur.items.map((i,k) => `<button data-suppr="${k}">${esc(i.key)} (${i.sets.length} série(s)) ✕</button>`).join("") : ""}
   <button class="go" id="fin">Terminer la séance</button>
   <button id="ret">Accueil</button>`);
-  app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => exercice(all()[b.dataset.i]));
+  app.querySelectorAll("[data-i]").forEach(b => appuiLong(b, all()[b.dataset.i]));
   app.querySelectorAll("[data-suppr]").forEach(b => b.onclick = () => {
     if(!confirm("Supprimer cet exercice de la séance ?")) return;
     const [retire] = data.cur.items.splice(Number(b.dataset.suppr), 1);
@@ -287,12 +345,13 @@ function choisirRepos(titre, defaut){
 
 function exercice(ex, garder){
   const [nom, , type] = ex, y = window.scrollY;
-  const opts = OPTIONS[nom] || [];
+  const origine = ex[3] || nom;
+  const opts = OPTIONS[origine] || [];
   const choix = data.choix[nom] || opts.map(o => o[0]);
   const key = opts.length ? nom + " : " + choix.join(", ") : nom;
   const assist = choix.includes("Avec assistance");
   const item = data.cur.items.find(i => i.key === key);
-  const avant = data.sessions.slice().reverse().map(s => s.items.find(i => i.key === key)).find(Boolean);
+  const avant = data.sessions.slice().reverse().map(s => s.items.find(i => i.key === key && i.type === type)).find(Boolean);
   const faites = item ? item.sets.length : 0;
   const total = Math.max((data.cur.plan || {})[key] || (avant ? avant.sets.length : 3), faites);
   const fini = faites >= total;
@@ -301,7 +360,7 @@ function exercice(ex, garder){
   let kg = (derniereSaisie || ancienne || {kg:0}).kg || 0;
   const repere = Math.round((ancienne || derniereSaisie || {val:10}).val);
   const repos = (data.duree || {})[nom] || 90;
-  const u = nom === "Gainage" ? 1 : 60;
+  const u = origine === "Gainage" ? 1 : 60;
   const cible = (data.cible || {})[nom] || (u === 1 ? 60 : 600);
   const durees = [...Array(u === 1 ? 20 : 60)].map((_,n) => (n+1) * (u === 1 ? 15 : 60));
   const charges = [...new Set([...Array(31).keys(), ...[...Array(121)].map((_,n) => n * 2.5), kg])].sort((a,b) => a-b);
