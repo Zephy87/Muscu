@@ -34,6 +34,7 @@ button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
 #fenetre>div{width:100%;max-width:480px;margin:auto auto 0;background:#14202b;border-radius:20px 20px 0 0;padding:8px 12px calc(16px + env(safe-area-inset-bottom));max-height:90%;overflow-y:auto}
 .grille{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .grille button{margin:0;padding:4px}
+.grille button.second{border-color:#f5c518;border-style:dashed}
 .grille button.repere{background:#f5c518;color:#14202b;font-weight:700}
 .cal{display:grid;grid-template-columns:repeat(7,1fr) 36px;gap:4px;text-align:center;align-items:center}
 .cal button{margin:0;padding:0;min-height:44px;font-size:16px;border-radius:8px}
@@ -73,6 +74,21 @@ const OPTIONS = {
  "Tractions":[["Sans assistance","Avec assistance"],["Pronation","Supination"],
    ["Mains serrées","Largeur d’épaules","Mains écartées"],["Bras tendus","Coudes fléchis"]],
  "Pompes":[["Larges","Serrées"]]
+};
+
+// Muscles travaillés : p = principaux, s = secondaires
+const MUSCLES = ["Pectoraux","Dos","Épaules","Biceps","Triceps","Avant-bras","Abdominaux","Lombaires","Fessiers","Quadriceps","Ischio-jambiers","Mollets"];
+const M = (p, s) => ({p:p.split(","), s:s.split(",")});
+const MUSCLES_BASE = {
+ "Montées de marche":M("Quadriceps,Fessiers","Mollets"),
+ "Vélo fixe":M("Quadriceps","Fessiers,Ischio-jambiers,Mollets"),
+ "Dips":M("Pectoraux,Triceps","Épaules"),
+ "Pompes":M("Pectoraux","Triceps,Épaules,Abdominaux"),
+ "Tractions":M("Dos","Biceps,Avant-bras"),
+ "Presse":M("Quadriceps,Fessiers","Ischio-jambiers"),
+ "Squats":M("Quadriceps,Fessiers","Ischio-jambiers,Abdominaux,Lombaires"),
+ "Fentes":M("Quadriceps,Fessiers","Ischio-jambiers,Mollets"),
+ "Gainage":M("Abdominaux","Lombaires,Épaules")
 };
 
 // 3. La sauvegarde dans le téléphone
@@ -176,6 +192,7 @@ function accueil(){
   <button class="go" id="new">${data.cur ? "Reprendre la séance" : "Créer une séance"}</button>
   ${data.cur ? '<button id="autre">Créer une nouvelle séance</button><button id="jeter">Supprimer la séance en cours</button>' : ""}
   <div class="ligne"><button id="cal">Calendrier</button><button id="stats">Statistiques</button></div>
+  <button id="gerer">Mes exercices</button>
   <h2>Historique</h2>
   ${data.sessions.map((x,n) => `<details class="box"><summary>${jour(x.start)}</summary>
     ${x.items.map((i,k) => resume([i]) + `<button data-ex="${n}-${k}">Supprimer ${esc(i.key)}</button>`).join("")}
@@ -183,12 +200,12 @@ function accueil(){
   <button id="exp">Exporter ma sauvegarde</button>
   <button id="imp">Restaurer ma sauvegarde</button>
   <input type="file" id="fichier" accept=".json,application/json" hidden>`);
-  bouton("new", () => { if(!data.cur){ data.cur = {start:Date.now(), items:[]}; save(); } liste(); });
+  bouton("new", () => { if(!data.cur){ data.cur = {start:Date.now(), items:[]}; save(); } gestion = false; liste(); });
   if(data.cur){
     bouton("autre", () => {
       if(!confirm("La séance en cours sera rangée dans l’historique. Continuer ?")) return;
       if(data.cur.items.length) data.sessions.push(data.cur);
-      data.cur = {start:Date.now(), items:[]}; save(); tic(); liste();
+      data.cur = {start:Date.now(), items:[]}; save(); tic(); gestion = false; liste();
     });
     bouton("jeter", () => {
       if(!confirm("Supprimer définitivement la séance en cours ?")) return;
@@ -207,6 +224,7 @@ function accueil(){
     save(); accueil();
   });
   bouton("cal", () => calendrier(new Date()));
+  bouton("gerer", () => { gestion = true; liste(); });
   bouton("stats", () => statistiques());
   const fichier = document.getElementById("fichier");
   bouton("imp", () => fichier.click());
@@ -233,6 +251,7 @@ function restaurer(s){
   ["choix","duree","cible"].forEach(k => data[k] = Object.assign({}, s[k], data[k]));
   data.pause = data.pause || s.pause;
   data.modifs = Object.assign({}, s.modifs, data.modifs);
+  data.muscles = Object.assign({}, s.muscles, data.muscles);
   data.masques = [...new Set((data.masques || []).concat(s.masques || []))];
   save(); accueil();
   alert(nouvelles.length + " séance(s) ajoutée(s) à l’historique.");
@@ -275,17 +294,53 @@ function renommer(ancien, neuf){
   });
   ["choix","duree","cible"].forEach(c => { if(data[c] && ancien in data[c]){ data[c][neuf] = data[c][ancien]; delete data[c][ancien]; } });
 }
+const muscles = nom => (data.muscles || {})[nom] || MUSCLES_BASE[nom] || {p:[], s:[]};
+function parMuscle(recul = 0){
+  const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - (d.getDay() + 6) % 7 - 7 * recul);
+  const fin = new Date(d); fin.setDate(fin.getDate() + 7);
+  const total = {}, inconnus = new Set();
+  seances().filter(x => x.start >= d && x.start < fin).forEach(x => x.items.forEach(i => {
+    const m = muscles(i.name);
+    if(!m.p.length && !m.s.length) inconnus.add(i.name);
+    ["p","s"].forEach(role => m[role].forEach(n => {
+      total[n] = total[n] || {p:0, s:0, series:0};
+      if(i.type !== "t") total[n][role] += i.sets.reduce((t,v) => t + v.val, 0);
+      if(role === "p") total[n].series += i.sets.length;
+    }));
+  }));
+  const max = Math.max(1, ...Object.values(total).map(t => t.p));
+  ecran(`<h1>Par muscle</h1>
+  <div class="ligne"><button id="avant" aria-label="Semaine précédente">‹</button><button disabled>Semaine du ${d.toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}</button><button id="apres" aria-label="Semaine suivante" ${recul ? "" : "disabled"}>›</button></div>
+  ${MUSCLES.filter(n => total[n]).sort((a,b) => total[b].p - total[a].p).map(n => `<div class="box"><b>${n}</b> : ${total[n].p} rép.<div class="barre" style="grid-template-columns:1fr"><span><i style="width:${total[n].p / max * 100}%;${total[n].p ? "" : "opacity:0"}"></i></span></div><div class="dim">${total[n].series} série(s) en principal, ${total[n].s} rép. en secondaire</div></div>`).join("") || '<p class="dim">Rien cette semaine.</p>'}
+  ${inconnus.size ? `<p class="dim">Muscles à définir (Mes exercices) : ${esc([...inconnus].join(", "))}</p>` : ""}
+  <button class="go" id="ret">Retour</button>`);
+  bouton("avant", () => parMuscle(recul + 1));
+  bouton("apres", () => parMuscle(recul - 1));
+  bouton("ret", () => statistiques());
+}
+
 function nouvelExercice(groupe){ formulaire(groupe); }
 
 function formulaire(groupe, ex){
   const f = document.getElementById("fenetre");
   const defaut = ex ? ex[2] : groupe === "Endurance" ? "t" : groupe === "Jambes" ? "w" : "b";
   const groupes = [...new Set(BASE.concat(all()).map(e => e[1]))];
+  const choisis = {};
+  if(ex) ["p","s"].forEach(role => muscles(ex[0])[role].forEach(m => choisis[m] = role));
   f.innerHTML = `<div><h2>${ex ? "Modifier l’exercice" : "Nouvel exercice : " + esc(groupe)}</h2><input id="nom" placeholder="Nom de l’exercice" value="${ex ? esc(ex[0]) : ""}">
   ${ex ? `<select id="groupe">${groupes.map(g => `<option ${g === groupe ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}
   <select id="type">${[["w","Avec charge"],["b","Poids du corps"],["t","Durée"]].map(t => `<option value="${t[0]}" ${t[0] === defaut ? "selected" : ""}>${t[1]}</option>`).join("")}</select>
+  <p class="dim">Muscles : touche une fois pour principal (★), deux fois pour secondaire.</p>
+  <div class="grille" style="grid-template-columns:1fr 1fr">${MUSCLES.map(m => `<button data-m="${m}" class="${choisis[m] === "p" ? "repere" : choisis[m] === "s" ? "second" : ""}">${(choisis[m] === "p" ? "★ " : "") + m}</button>`).join("")}</div>
   <button class="go" id="add">${ex ? "Enregistrer" : "Ajouter"}</button><button id="annule">Annuler</button></div>`;
-  f.hidden = false; f.onclick = null;
+  f.hidden = false;
+  f.onclick = e => {
+    const b = e.target, m = b.dataset && b.dataset.m;
+    if(!m) return;
+    choisis[m] = !choisis[m] ? "p" : choisis[m] === "p" ? "s" : "";
+    b.className = choisis[m] === "p" ? "repere" : choisis[m] === "s" ? "second" : "";
+    b.textContent = (choisis[m] === "p" ? "★ " : "") + m;
+  };
   bouton("annule", () => { f.hidden = true; });
   bouton("add", () => {
     const n = document.getElementById("nom").value.trim();
@@ -302,18 +357,26 @@ function formulaire(groupe, ex){
       if(supprime) data.masques = data.masques.filter(m => m !== supprime);
       else data.custom.push([n, groupe, type]);
     }
+    data.muscles = data.muscles || {};
+    data.muscles[n] = {p:MUSCLES.filter(m => choisis[m] === "p"), s:MUSCLES.filter(m => choisis[m] === "s")};
     save(); f.hidden = true; liste();
   });
 }
 
+let gestion = false; // true : on gère les exercices, hors séance
 function liste(){
+  const faits = !gestion && data.cur ? data.cur.items : [];
   const groupes = [...new Set(BASE.concat(all()).map(e => e[1]))];
-  ecran(`<h1>Choisir un exercice</h1>
-  ${groupes.map(g => `<h2>${esc(g)}</h2><div class="damier">` + all().map((e,i) => e[1] === g ? `<button data-i="${i}" class="${data.cur.items.some(x => x.name === e[0]) ? "fait" : ""}">${esc(e[0])}${data.cur.items.some(x => x.name === e[0]) ? " ✓" : ""}</button>` : "").join("") + `<button class="plus" data-plus="${esc(g)}" aria-label="Ajouter un exercice : ${esc(g)}">+</button>`.repeat(all().filter(e => e[1] === g).length % 2 ? 1 : 2) + "</div>").join("")}
-  ${data.cur.items.length ? "<h2>Dans cette séance</h2>" + data.cur.items.map((i,k) => `<button data-suppr="${k}">${esc(i.key)} (${i.sets.length} série(s)) ✕</button>`).join("") : ""}
-  <button class="go" id="fin">Terminer la séance</button>
+  ecran(`<h1>${gestion ? "Mes exercices" : "Choisir un exercice"}</h1>
+  ${gestion ? '<p class="dim">Touche un exercice pour le modifier ou le supprimer.</p>' : ""}
+  ${groupes.map(g => `<h2>${esc(g)}</h2><div class="damier">` + all().map((e,i) => e[1] === g ? `<button data-i="${i}" class="${faits.some(x => x.name === e[0]) ? "fait" : ""}">${esc(e[0])}${faits.some(x => x.name === e[0]) ? " ✓" : ""}</button>` : "").join("") + `<button class="plus" data-plus="${esc(g)}" aria-label="Ajouter un exercice : ${esc(g)}">+</button>`.repeat(all().filter(e => e[1] === g).length % 2 ? 1 : 2) + "</div>").join("")}
+  ${faits.length ? "<h2>Dans cette séance</h2>" + faits.map((i,k) => `<button data-suppr="${k}">${esc(i.key)} (${i.sets.length} série(s)) ✕</button>`).join("") : ""}
+  ${gestion ? "" : '<button class="go" id="fin">Terminer la séance</button>'}
   <button id="ret">Accueil</button>`);
-  app.querySelectorAll("[data-i]").forEach(b => appuiLong(b, all()[b.dataset.i]));
+  app.querySelectorAll("[data-i]").forEach(b => {
+    if(gestion) b.onclick = () => menuExercice(all()[b.dataset.i]);
+    else appuiLong(b, all()[b.dataset.i]);
+  });
   app.querySelectorAll("[data-suppr]").forEach(b => b.onclick = () => {
     if(!confirm("Supprimer cet exercice de la séance ?")) return;
     const [retire] = data.cur.items.splice(Number(b.dataset.suppr), 1);
@@ -508,6 +571,7 @@ function statistiques(cle, mesure){
   const court = d => new Date(d).toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"});
   const ligne = (d, v, m, t) => `<div class="barre"><span class="dim">${court(d)}</span><span><i style="width:${v/m*100}%;${v ? "" : "opacity:0"}"></i></span><span>${t}</span></div>`;
   ecran(`<h1>Statistiques</h1>
+  <button id="musc">Répétitions par muscle</button>
   <select id="exo" aria-label="Exercice">${cles.map(k => `<option ${k === cle ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
   <select id="mes" aria-label="Mesure">${mesures.map((x,n) => `<option value="${n}" ${n === mesure ? "selected" : ""}>${x[0]}</option>`).join("")}</select>
   <p>${points.length < 2 ? "Encore une séance sur cet exercice pour comparer." : "Depuis la première fois : " + (ecart < 0 ? "−" : "+") + format(Math.abs(ecart))}</p>
@@ -515,6 +579,7 @@ function statistiques(cle, mesure){
   <h2>Séances par semaine (8 dernières)</h2>
   ${semaines.map(w => ligne(w.date, w.n, Math.max(1, ...semaines.map(x => x.n)), w.n)).join("")}
   <button class="go" id="ret">Accueil</button>`);
+  bouton("musc", () => parMuscle(0));
   document.getElementById("exo").onchange = e => statistiques(e.target.value, 0);
   document.getElementById("mes").onchange = e => statistiques(cle, Number(e.target.value));
   bouton("ret", accueil);
