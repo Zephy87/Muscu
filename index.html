@@ -70,6 +70,25 @@ svg.courbe{display:block;width:100%;height:auto}
 svg.courbe text{fill:#F7ECFF;font-size:14px}
 .vues button{display:flex;justify-content:center;align-items:center}
 .vues button.repere{background:#FF2BD6;color:#0B0714}
+/* Transition entre deux exercices (3 s) */
+#transition{position:fixed;inset:0;z-index:30;overflow:hidden;background:#0B0714;text-align:center;font-size:22px;font-weight:700}
+#transition[hidden]{display:none}
+.a{position:absolute;left:24px;right:24px;animation:3s ease-out both}
+.avant{top:36%;color:#39FF9C;opacity:0;animation-name:t-avant}
+.trait{position:absolute;left:0;right:0;top:50%;height:4px;background:#22E9FF;box-shadow:0 0 24px #22E9FF;opacity:0;animation:t-trait 3s both}
+.titre{top:22%;color:#22E9FF;animation-name:t-titre}
+.nom{top:33%;font-family:Orbitron,-apple-system,sans-serif;font-size:clamp(28px,11vw,52px);overflow-wrap:anywhere;text-shadow:0 0 12px #FF2BD6,0 0 36px #FF2BD6;animation-name:t-nom}
+.infos{top:56%;animation-name:t-infos}
+.etapes{display:flex;gap:8px;margin-bottom:20px}
+.etapes i{flex:1;height:10px;border-radius:5px;background:#3A2352}
+.etapes i.faite{background:#39FF9C}
+.etapes i.encours{background:#FF2BD6;box-shadow:0 0 12px #FF2BD6}
+@keyframes t-avant{0%,24%{opacity:1;transform:none}36%,100%{opacity:0;transform:translateX(-110vw)}}
+@keyframes t-trait{0%,24%{opacity:0;transform:scaleX(0)}36%{opacity:1;transform:scaleX(1)}48%,100%{opacity:0;transform:scaleX(1)}}
+@keyframes t-titre{0%,34%{opacity:0}46%,100%{opacity:1}}
+@keyframes t-nom{0%,36%{opacity:0;transform:translateX(110vw) scale(1.5)}54%{opacity:1;transform:scale(1.12)}64%,100%{opacity:1;transform:none}}
+@keyframes t-infos{0%,60%{opacity:0;transform:translateY(30px)}74%,100%{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.a,.trait{animation:none}}
 </style>
 </head>
 <body>
@@ -81,6 +100,7 @@ svg.courbe text{fill:#F7ECFF;font-size:14px}
 <main id="app"></main>
 <nav id="nav" hidden><button id="navretour">‹ Retour</button><button id="navaccueil">⌂ Accueil</button></nav>
 <div id="fenetre" hidden></div>
+<div id="transition" hidden></div>
 <script>
 // 1. La liste des exercices : [nom, groupe, type]
 // type : "w" = charge, "b" = poids du corps, "t" = durée
@@ -439,7 +459,7 @@ function liste(){
   app.querySelectorAll("[data-plus]").forEach(b => b.onclick = () => nouvelExercice(b.dataset.plus));
   bouton("ret", accueil);
   bouton("fin", terminer);
-  if(!gestion && data.cur.guide) bouton("prog", suite);
+  if(!gestion && data.cur.guide) bouton("prog", () => suite());
 }
 
 let lancerRepos;
@@ -532,7 +552,7 @@ function exercice(ex, garder){
     if(fini) data.pause = d; else { data.duree = data.duree || {}; data.duree[nom] = d; }
     if(dernier && !fini) dernier.repos = d;
     data.cur.repos = {id: dernier ? dernier.id : 0, nom, start:Date.now(), entre:fini, prevu:d};
-    save(); sonne = false; if(fini) suite(); else dessine(); tic();
+    save(); sonne = false; if(fini) suite(nom); else dessine(); tic();
   };
   chaque("repos", lancerRepos);
   chaque("s", n => {
@@ -565,7 +585,7 @@ function exercice(ex, garder){
   }
   bouton("ret", () => {
     if(!fini) return liste();
-    const aller = () => { fait(nom); suite(); };
+    const aller = () => { fait(nom); suite(nom); };
     if(item && !item.ressenti) demanderRessenti(item, aller); else aller();
   });
   app.querySelectorAll(".roue").forEach(el => {
@@ -659,10 +679,25 @@ function statistiques(cle, mesure){
 function fait(nom){
   if(data.cur.guide && !data.cur.finis.includes(nom)){ data.cur.finis.push(nom); save(); }
 }
-function suite(){
+let finTransition;
+function transition(precedent, ex){
+  const t = document.getElementById("transition"), guide = data.cur.guide;
+  const avant = data.sessions.slice().reverse().map(x => x.items.find(i => i.name === ex[0])).find(Boolean);
+  t.innerHTML = `<div class="a avant"><div style="font-size:72px">✓</div><div style="font-family:Orbitron,sans-serif;font-size:32px">${esc(precedent)}</div><div>terminé, bien joué</div></div>
+  <div class="trait"></div><div class="a titre">EXERCICE SUIVANT</div><div class="a nom">${esc(ex[0])}</div>
+  <div class="a infos"><div class="etapes">${guide.map((n,i) => `<i class="${data.cur.finis.includes(n) ? "faite" : n === ex[0] ? "encours" : ""}"></i>`).join("")}</div>
+  <div>${guide.indexOf(ex[0]) + 1} sur ${guide.length}</div>
+  <p class="dim">${avant ? "Dernière fois : " + esc(texte(avant.sets[0], avant.type)) : "Première fois"}</p></div>`;
+  t.hidden = false;
+  clearTimeout(finTransition);
+  const fermer = () => { clearTimeout(finTransition); t.hidden = true; };
+  t.onclick = fermer; // un toucher passe l'animation
+  finTransition = setTimeout(fermer, 3000);
+}
+function suite(precedent){
   if(!data.cur || !data.cur.guide) return liste();
   const ex = data.cur.guide.filter(n => !data.cur.finis.includes(n)).map(n => all().find(e => e[0] === n)).find(Boolean);
-  if(ex) exercice(ex); else terminer();
+  if(ex){ exercice(ex); if(typeof precedent === "string") transition(precedent, ex); } else terminer();
 }
 function demanderRessenti(item, apres){
   const f = document.getElementById("fenetre");
