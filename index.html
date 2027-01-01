@@ -6,49 +6,61 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Muscu">
 <title>Muscu</title>
+<meta name="theme-color" content="#0B0714">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Rajdhani:wght@500;700&display=swap">
 <style>
 :root{color-scheme:dark}
-body{margin:0;background:#14202b;color:#f2f5f7;font:18px -apple-system,sans-serif}
+body{margin:0;background:#0B0714;color:#F7ECFF;font:18px -apple-system,sans-serif}
 main{max-width:480px;margin:auto;padding:20px 16px calc(32px + env(safe-area-inset-bottom))}
-button,select,input{font:inherit;width:100%;box-sizing:border-box;min-height:52px;border-radius:12px;border:2px solid #5c7185;background:#1e2f3f;color:#f2f5f7;padding:8px 12px;margin:5px 0}
-button.go{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
-.box{background:#1e2f3f;border-radius:12px;padding:10px 14px;margin:8px 0}
-.dim{color:#a9b8c6}
-#haut{position:sticky;top:0;z-index:10;background:#14202b;padding-top:env(safe-area-inset-top)}
-#series{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px 16px;border-bottom:2px solid #5c7185}
+button,select,input{font:inherit;width:100%;box-sizing:border-box;min-height:52px;border-radius:12px;border:2px solid #7A2E8E;background:#1A0F2E;color:#F7ECFF;padding:8px 12px;margin:5px 0}
+button.go{background:#FF2BD6;border-color:#FF2BD6;color:#0B0714;font-weight:700}
+.box{background:#1A0F2E;border-radius:12px;padding:10px 14px;margin:8px 0}
+.dim{color:#B8A6D9}
+#haut{position:sticky;top:0;z-index:10;background:#0B0714;padding-top:env(safe-area-inset-top)}
+#series{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px 16px;border-bottom:2px solid #7A2E8E}
 #series:empty{display:none}
-#series span{width:40px;height:40px;line-height:36px;box-sizing:border-box;border:2px solid #5c7185;border-radius:50%;text-align:center;font-weight:700}
-#series span.encours{border-color:#f5c518}
-#series.pret span.encours{border-color:#3ddc84;border-width:4px;line-height:32px;color:#3ddc84}
-#series span.faite{background:#3ddc84;border-color:#3ddc84;color:#14202b}
-#chrono{border-bottom:2px solid #5c7185;padding:4px 16px;text-align:center}
-#temps{font-size:52px;font-weight:700;color:#f5c518;font-variant-numeric:tabular-nums}
+#series span{width:40px;height:40px;line-height:36px;box-sizing:border-box;border:2px solid #7A2E8E;border-radius:50%;text-align:center;font-weight:700}
+#series span.encours{border-color:#FF2BD6}
+#series.pret span.encours{border-color:#39FF9C;border-width:4px;line-height:32px;color:#39FF9C}
+#series span.faite{background:#39FF9C;border-color:#39FF9C;color:#0B0714}
+#chrono{border-bottom:2px solid #7A2E8E;padding:4px 16px;text-align:center}
+#temps{font-size:52px;font-weight:700;color:#FF2BD6;font-variant-numeric:tabular-nums}
 .ligne{display:flex;gap:8px}
 .roue{position:relative;display:flex;overflow-x:auto;scroll-snap-type:x proximity}
 .roue button{flex:0 0 20%;min-height:64px;font-size:22px;padding:4px;scroll-snap-align:center;touch-action:manipulation}
-.roue button.repere{background:#f5c518;border-color:#f5c518;color:#14202b;font-weight:700}
-.lueur{position:fixed;z-index:20;pointer-events:none;border-radius:12px;background:rgba(255,224,102,.45);box-shadow:0 0 18px 8px #ffd83d;animation:lueur .5s ease-out forwards}
+.roue button.repere{background:#FF2BD6;border-color:#FF2BD6;color:#0B0714;font-weight:700}
+.lueur{position:fixed;z-index:20;pointer-events:none;border-radius:12px;background:rgba(255,43,214,.45);box-shadow:0 0 18px 8px #FF2BD6;animation:lueur .5s ease-out forwards}
 @keyframes lueur{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(1.15)}}
 #fenetre{position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.75);display:flex;align-items:flex-end}
 #fenetre[hidden]{display:none}
-#fenetre>div{width:100%;max-width:480px;margin:auto auto 0;background:#14202b;border-radius:20px 20px 0 0;padding:8px 12px calc(16px + env(safe-area-inset-bottom));max-height:90%;overflow-y:auto}
+#fenetre>div{width:100%;max-width:480px;margin:auto auto 0;background:#0B0714;border-radius:20px 20px 0 0;padding:8px 12px calc(16px + env(safe-area-inset-bottom));max-height:90%;overflow-y:auto}
 .grille{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .grille button{margin:0;padding:4px}
-.grille button.second{border-color:#f5c518;border-style:dashed}
-.grille button.repere{background:#f5c518;color:#14202b;font-weight:700}
+.grille button.second{border-color:#FF2BD6;border-style:dashed}
+.grille button.repere{background:#FF2BD6;color:#0B0714;font-weight:700}
 .cal{display:grid;grid-template-columns:repeat(7,1fr) 36px;gap:4px;text-align:center;align-items:center}
 .cal button{margin:0;padding:0;min-height:44px;font-size:16px;border-radius:8px}
-.cal button.fait{background:#3ddc84;border-color:#3ddc84;color:#14202b;font-weight:700}
-.cal button.auj{border-color:#f5c518;border-width:4px}
+.cal button.fait{background:#39FF9C;border-color:#39FF9C;color:#0B0714;font-weight:700}
+.cal button.auj{border-color:#FF2BD6;border-width:4px}
 .barre{display:grid;grid-template-columns:56px 1fr 72px;gap:8px;align-items:center;margin:8px 0;font-size:15px}
-.barre i{display:block;height:18px;border-radius:4px;background:#f5c518;min-width:4px}
+.barre i{display:block;height:18px;border-radius:4px;background:#FF2BD6;min-width:4px}
 .damier{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.damier button{margin:0;aspect-ratio:4/3;border-radius:18px;font-weight:700;box-shadow:0 4px 0 #0b1219;overflow-wrap:anywhere}
-.damier button.plus{border-style:dashed;background:transparent;color:#a9b8c6;font-size:44px;font-weight:400;box-shadow:none}
+.damier button{margin:0;aspect-ratio:4/3;border-radius:18px;font-weight:700;box-shadow:0 4px 0 #05030A;overflow-wrap:anywhere}
+.damier button.plus{border-style:dashed;background:transparent;color:#B8A6D9;font-size:44px;font-weight:400;box-shadow:none}
 input+select{margin-top:5px}
 .damier button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s}
-.damier button.presse{transform:scale(.88);transition:transform .5s;border-color:#f5c518;box-shadow:0 0 16px #f5c518}
-.damier button.fait{border-color:#3ddc84;color:#3ddc84}
+.damier button.presse{transform:scale(.88);transition:transform .5s;border-color:#FF2BD6;box-shadow:0 0 16px #FF2BD6}
+.damier button.fait{border-color:#39FF9C;color:#39FF9C}
+/* Thème cyberpunk */
+body{font-family:Rajdhani,-apple-system,sans-serif;font-size:19px;font-weight:500}
+button{font-weight:700}
+h1,#temps{font-family:Orbitron,-apple-system,sans-serif}
+h1{font-size:26px;text-shadow:0 0 12px #FF2BD6}
+h2{color:#22E9FF}
+#temps{color:#22E9FF;text-shadow:0 0 18px #22E9FF}
+button.go,.roue button.repere,.grille button.repere{box-shadow:0 0 16px #FF2BD6}
+.damier button.fait,.cal button.fait,#series span.faite{box-shadow:0 0 10px #39FF9C}
+#series.pret span.encours{box-shadow:0 0 12px #39FF9C}
 </style>
 </head>
 <body>
