@@ -359,7 +359,7 @@ function liste(){
 }
 
 let lancerRepos;
-function choisirRepos(titre, defaut){
+function choisirRepos(titre, defaut, sansChrono){
   const f = document.getElementById("fenetre");
   f.innerHTML = `<div><h2>${titre}</h2><div class="grille">${[...Array(20)].map((_,n) => (n+1)*15).map(d => `<button data-d="${d}" ${d === defaut ? 'class="repere"' : ""}>${mmss(d)}</button>`).join("")}</div><button data-d="0">Sans chrono</button></div>`;
   f.hidden = false;
@@ -367,7 +367,7 @@ function choisirRepos(titre, defaut){
     const d = e.target.dataset.d;
     if(d === undefined) return;
     f.hidden = true;
-    if(Number(d)) lancerRepos(Number(d));
+    if(Number(d)) lancerRepos(Number(d)); else if(sansChrono) sansChrono();
   };
 }
 
@@ -438,8 +438,9 @@ function exercice(ex, garder){
     it.sets.push({id:Date.now(), val, kg: type === "t" ? 0 : kg, assist, repos:0});
     data.cur.repos = null; save(); tic(); dessine();
     const dernierTour = it.sets.length >= total;
-    const repo = () => choisirRepos(dernierTour ? "Repos avant l’exercice suivant" : "Temps de repos", dernierTour ? data.pause || 120 : repos);
-    if(dernierTour){ fait(nom); demanderRessenti(it, repo); } else repo();
+    const repo = () => choisirRepos(dernierTour ? "Repos avant l’exercice suivant" : "Temps de repos", dernierTour ? data.pause || 120 : repos, dernierTour ? () => demanderRessenti(it, dessine) : null);
+    if(dernierTour) fait(nom);
+    repo();
   };
   chaque("r", v => valider(Number(v)));
   lancerRepos = v => {
@@ -448,7 +449,10 @@ function exercice(ex, garder){
     if(fini) data.pause = d; else { data.duree = data.duree || {}; data.duree[nom] = d; }
     if(dernier && !fini) dernier.repos = d;
     data.cur.repos = {id: dernier ? dernier.id : 0, nom, start:Date.now(), entre:fini, prevu:d};
-    save(); sonne = false; if(fini) suite(nom); else dessine(); tic();
+    save(); sonne = false; if(!fini){ dessine(); tic(); return; }
+    const aller = () => { suite(nom); tic(); };
+    tic();
+    if(item && !item.ressenti) demanderRessenti(item, aller); else aller();
   };
   chaque("repos", lancerRepos);
   chaque("s", n => {
@@ -512,7 +516,7 @@ function calendrier(mois, choisi){
   ecran(`<h1>Calendrier</h1>
   <div class="ligne"><button id="avant" aria-label="Mois précédent">‹</button><button disabled>${mois.toLocaleDateString("fr-FR",{month:"long",year:"numeric"})}</button><button id="apres" aria-label="Mois suivant">›</button></div>
   <p>${pluriel(total)} ce mois-ci</p><div class="cal">${cases}</div>
-  ${choisi ? `<h2>${jour(choisi)}</h2>` + (duJour(choisi).map(x => x.items.map((i,k) => resume([i]) + `<button data-supx="${x.start}-${k}">Supprimer ${esc(i.key)}</button>`).join("") + (x.note ? `<p>« ${esc(x.note)} »</p>` : "") + `<button data-sup="${x.start}">Supprimer toute la séance</button>`).join("") || '<p class="dim">Pas de séance ce jour-là.</p>') : ""}
+  ${choisi ? `<h2>${jour(choisi)}</h2>` + (duJour(choisi).map((x,n) => `<section class="seance"><h2>Séance ${n+1} · ${new Date(x.start).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}${x.type ? " · " + esc(x.type) : ""}</h2>` + x.items.map((i,k) => resume([i]) + `<button data-supx="${x.start}-${k}">Supprimer ${esc(i.key)}</button>`).join("") + (x.note ? `<p>« ${esc(x.note)} »</p>` : "") + `<button data-sup="${x.start}">Supprimer toute la séance</button></section>`).join("") || '<p class="dim">Pas de séance ce jour-là.</p>') : ""}
   <button class="go" id="ret">Accueil</button>`);
   bouton("avant", () => calendrier(new Date(an, m-1, 1)));
   bouton("apres", () => calendrier(new Date(an, m+1, 1)));
@@ -588,7 +592,7 @@ function transition(precedent, ex){
   clearTimeout(finTransition);
   const fermer = () => { clearTimeout(finTransition); t.hidden = true; };
   t.onclick = fermer; // un toucher passe l'animation
-  finTransition = setTimeout(fermer, 3000);
+  finTransition = setTimeout(fermer, 5000);
 }
 function suite(precedent){
   if(!data.cur || !data.cur.guide) return liste();

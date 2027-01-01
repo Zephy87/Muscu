@@ -59,12 +59,12 @@ svg.courbe{display:block;width:100%;height:auto}
 svg.courbe text{fill:#F7ECFF;font-size:14px}
 .vues button{display:flex;justify-content:center;align-items:center}
 .vues button.repere{background:#FF2BD6;color:#0B0714}
-/* Transition entre deux exercices (3 s) */
+/* Transition entre deux exercices (5 s) */
 #transition{position:fixed;inset:0;z-index:30;overflow:hidden;background:#0B0714;text-align:center;font-size:22px;font-weight:700}
 #transition[hidden]{display:none}
-.a{position:absolute;left:24px;right:24px;animation:3s ease-out both}
+.a{position:absolute;left:24px;right:24px;animation:5s ease-out both}
 .avant{top:36%;color:#39FF9C;opacity:0;animation-name:t-avant}
-.trait{position:absolute;left:0;right:0;top:50%;height:4px;background:#22E9FF;box-shadow:0 0 24px #22E9FF;opacity:0;animation:t-trait 3s both}
+.trait{position:absolute;left:0;right:0;top:50%;height:4px;background:#22E9FF;box-shadow:0 0 24px #22E9FF;opacity:0;animation:t-trait 5s both}
 .titre{top:22%;color:#22E9FF;animation-name:t-titre}
 .nom{top:33%;font-family:Orbitron,-apple-system,sans-serif;font-size:clamp(28px,11vw,52px);overflow-wrap:anywhere;text-shadow:0 0 12px #FF2BD6,0 0 36px #FF2BD6;animation-name:t-nom}
 .infos{top:56%;animation-name:t-infos}
@@ -78,3 +78,7 @@ svg.courbe text{fill:#F7ECFF;font-size:14px}
 @keyframes t-nom{0%,36%{opacity:0;transform:translateX(110vw) scale(1.5)}54%{opacity:1;transform:scale(1.12)}64%,100%{opacity:1;transform:none}}
 @keyframes t-infos{0%,60%{opacity:0;transform:translateY(30px)}74%,100%{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.a,.trait{animation:none}}
+
+/* Calendrier : une case par séance */
+.seance{border:2px solid #FF2BD6;border-radius:16px;padding:0 10px 10px;margin:18px 0;box-shadow:0 0 10px rgba(255,43,214,.5)}
+.seance h2{margin-top:10px}
