@@ -694,3 +694,6 @@ function recap(s){
   bouton("ret", accueil);
 }
 accueil();
+
+// Mode hors ligne
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
