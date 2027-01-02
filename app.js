@@ -136,10 +136,7 @@ function accueil(){
   <div class="ligne"><button id="cal">Calendrier</button><button id="stats">Statistiques</button></div>
   <button id="gerer">Mes exercices</button>
   <button id="types">Séances types</button>
-  <button id="ia">Copier l’historique pour une IA</button>
-  <button id="exp">Exporter ma sauvegarde</button>
-  <button id="imp">Restaurer ma sauvegarde</button>
-  <input type="file" id="fichier" accept=".json,application/json" hidden>`);
+  <button id="reglages">⚙︎ Paramètres</button>`);
   bouton("new", () => { if(!data.cur){ data.cur = {start:Date.now(), items:[]}; save(); } gestion = false; if(data.cur.guide) suite(); else liste(); });
   if(data.cur){
     bouton("autre", () => {
@@ -154,10 +151,20 @@ function accueil(){
   }
   document.getElementById("nav").hidden = true;
   bouton("types", () => types());
-  bouton("ia", exporterIA);
+  bouton("reglages", parametres);
   bouton("cal", () => calendrier(new Date()));
   bouton("gerer", () => { gestion = true; liste(); });
   bouton("stats", () => statistiques());
+
+}
+
+function parametres(){
+  ecran(`<h1>Paramètres</h1>
+  <button id="exp">Exporter ma sauvegarde</button>
+  <button id="imp">Restaurer ma sauvegarde</button>
+  <input type="file" id="fichier" accept=".json,application/json" hidden>
+  <button id="ia">Copier l’historique pour une IA</button>`);
+  bouton("ia", exporterIA);
   const fichier = document.getElementById("fichier");
   bouton("imp", () => fichier.click());
   fichier.onchange = async () => {
