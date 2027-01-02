@@ -1,6 +1,6 @@
 // Mode hors ligne : garde une copie de l'app sur le téléphone
 const CACHE = "muscu";
-const FICHIERS = ["./", "index.html", "style.css?v=4", "app.js?v=4"];
+const FICHIERS = ["./", "index.html", "style.css?v=5", "app.js?v=5"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS.map(f => new Request(f, {cache:"reload"})))));

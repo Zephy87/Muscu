@@ -6,6 +6,21 @@ const BASE = [
  ["Presse","Jambes","w"],["Squats","Jambes","w"],["Fentes","Jambes","w"],
  ["Gainage","Abdos","t"]
 ];
+// Pictogrammes néon, rangés par nom d'origine de l'exercice
+const PICTOS = {
+ 'Montées de marche':'<g class="eq"><path d="M6 94H30V80H52V66H74V52H94"/></g><circle cx="52" cy="13" r="7"/><path d="M50 22L46 46L64 46L62 66M46 46L46 64L38 80M49 29L60 41L70 35M49 29L37 39L42 50"/>',
+ 'Vélo fixe':'<g class="eq"><circle cx="26" cy="74" r="16"/><circle cx="76" cy="74" r="16"/><path d="M26 74L44 58H68L76 74M44 58L52 74M68 58L64 40H74"/></g><circle cx="52" cy="16" r="7"/><path d="M48 24L38 52L60 54L52 74M46 30L66 40"/>',
+ 'Dips':'<g class="eq"><path d="M8 52H34M66 52H92M18 52V94M82 52V94"/></g><circle cx="50" cy="16" r="7"/><path d="M50 24V58M50 30L34 38L30 52M50 30L66 38L70 52M50 58L42 74L45 88M50 58L58 74L55 88"/>',
+ 'Pompes':'<g class="eq"><path d="M6 88H94"/></g><circle cx="82" cy="38" r="7"/><path d="M74 48L44 66L12 84M70 50L55 66L72 84"/>',
+ 'Tractions':'<g class="eq"><path d="M8 10H92M10 10V4M90 10V4"/></g><circle cx="50" cy="24" r="7"/><path d="M30 10L34 32L50 40L66 32L70 10M50 38V64M50 64L42 78L46 92M50 64L58 78L54 92"/>',
+ 'Presse':'<g class="eq"><path d="M66 10L94 44M6 52L22 86H48"/></g><circle cx="16" cy="34" r="7"/><path d="M21 43L34 76L47 43L80 28M24 52L40 70"/>',
+ 'Squats':'<g class="eq"><path d="M8 94H92"/></g><circle cx="60" cy="16" r="7"/><path d="M54 24L36 56L68 66L56 92H68M50 32L82 34"/>',
+ 'Fentes':'<g class="eq"><path d="M6 94H94"/></g><circle cx="46" cy="12" r="7"/><path d="M46 21V52M46 52L70 62V92H80M46 52L40 84L16 88M46 30L36 48M46 30L58 48"/>',
+ 'Gainage':'<g class="eq"><path d="M6 84H94"/></g><circle cx="86" cy="48" r="7"/><path d="M76 54L44 64L14 76L12 84M72 56V82H90"/>'
+};
+const PICTO_DEFAUT = '<circle cx="50" cy="16" r="7"/><path d="M50 24V58M50 32L32 44M50 32L68 44M50 58L36 90M50 58L64 90"/>';
+const picto = e => `<svg class="picto" viewBox="0 0 100 100" aria-hidden="true">${PICTOS[e[3] || e[0]] || PICTO_DEFAUT}</svg>`;
+
 // 2. Les options à choisir pour certains exercices
 const OPTIONS = {
  "Dips":[["Sans assistance","Avec assistance"]],
@@ -343,7 +358,7 @@ function liste(){
   const groupes = [...new Set(BASE.concat(all()).map(e => e[1]))];
   ecran(`<h1>${gestion ? "Mes exercices" : "Choisir un exercice"}</h1>
   ${gestion ? '<p class="dim">Touche un exercice pour le modifier ou le supprimer.</p>' : ""}
-  ${groupes.map(g => `<h2>${esc(g)}</h2><div class="damier">` + all().map((e,i) => e[1] === g ? `<button data-i="${i}" class="${faits.some(x => x.name === e[0]) ? "fait" : ""}">${esc(e[0])}${faits.some(x => x.name === e[0]) ? " ✓" : ""}</button>` : "").join("") + `<button class="plus" data-plus="${esc(g)}" aria-label="Ajouter un exercice : ${esc(g)}">+</button>`.repeat(all().filter(e => e[1] === g).length % 2 ? 1 : 2) + "</div>").join("")}
+  ${groupes.map(g => `<h2>${esc(g)}</h2><div class="damier">` + all().map((e,i) => e[1] === g ? `<button data-i="${i}" class="${faits.some(x => x.name === e[0]) ? "fait" : ""}">${picto(e)}<span>${esc(e[0])}${faits.some(x => x.name === e[0]) ? " ✓" : ""}</span></button>` : "").join("") + `<button class="plus" data-plus="${esc(g)}" aria-label="Ajouter un exercice : ${esc(g)}">+</button>`.repeat(all().filter(e => e[1] === g).length % 2 ? 1 : 2) + "</div>").join("")}
   ${faits.length ? "<h2>Dans cette séance</h2>" + faits.map((i,k) => `<button data-suppr="${k}">${esc(i.key)} (${i.sets.length} série(s)) ✕</button>`).join("") : ""}
   ${!gestion && data.cur.guide ? '<button class="go" id="prog">Continuer le programme</button>' : ""}
   ${gestion ? "" : '<button class="go" id="fin">Terminer la séance</button>'}
@@ -654,7 +669,7 @@ function editer(n){
     const y = window.scrollY;
     ecran(`<h1>Séance type</h1><input id="tnom" placeholder="Nom (ex. Haut du corps)" value="${esc(nom)}">
     <p class="dim">Touche les exercices dans l’ordre voulu.</p>
-    <div class="damier">${all().map((e,i) => { const k = exos.indexOf(e[0]); return `<button data-t="${i}" class="${k >= 0 ? "fait" : ""}">${k >= 0 ? (k+1) + ". " : ""}${esc(e[0])}</button>`; }).join("")}</div>
+    <div class="damier">${all().map((e,i) => { const k = exos.indexOf(e[0]); return `<button data-t="${i}" class="${k >= 0 ? "fait" : ""}">${picto(e)}<span>${k >= 0 ? (k+1) + ". " : ""}${esc(e[0])}</span></button>`; }).join("")}</div>
     <button class="go" id="garde">Enregistrer</button>`);
     retourVers = types; window.scrollTo(0, y);
     document.getElementById("tnom").oninput = e => { nom = e.target.value; };

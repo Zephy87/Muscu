@@ -82,3 +82,8 @@ svg.courbe text{fill:#F7ECFF;font-size:14px}
 /* Calendrier : une case par séance */
 .seance{border:2px solid #FF2BD6;border-radius:16px;padding:0 10px 10px;margin:18px 0;box-shadow:0 0 10px rgba(255,43,214,.5)}
 .seance h2{margin-top:10px}
+
+/* Pictogrammes dans le damier */
+.damier button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;line-height:1.1}
+.picto{width:72px;height:72px;flex:none;fill:none;stroke:#FF2BD6;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px #FF2BD6);pointer-events:none}
+.picto .eq{stroke:#22E9FF}
